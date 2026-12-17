@@ -3,7 +3,14 @@ export type TemplateId =
   | "heart3d"
   | "popups"
   | "runaway"
-  | "envelope";
+  | "envelope"
+  | "cake3d"
+  | "milktea"
+  | "countdown"
+  | "textrain"
+  | "typewriter"
+  | "mysterybox"
+  | "carousel";
 
 export type TemplateCategory = "all" | "love" | "birthday" | "festival" | "prank";
 
@@ -35,6 +42,7 @@ export interface WorkConfig {
   headline: string;
   subtitle?: string;
   startDate?: string;
+  targetDate?: string;
   dateLabel?: string;
   keywords?: string;
   lines?: string;
@@ -48,6 +56,15 @@ export interface WorkConfig {
   letterBody?: string;
   scratchSecret?: string;
   scratchHint?: string;
+  ageText?: string;
+  wishText?: string;
+  drinkName?: string;
+  drinkVoucher?: string;
+  lanternWishes?: string;
+  rainWords?: string;
+  boxPrize?: string;
+  boxHint?: string;
+  photoCaptions?: string;
   coverPrompt?: string;
   photoUrl?: string;
   galleryUrls?: string[];

@@ -23,9 +23,10 @@ const CATEGORIES: { value: TemplateCategory; label: string }[] = [
 ];
 
 const HERO_DEMOS: { id: TemplateId; label: string }[] = [
-  { id: "heart3d", label: "3D 粒子爱心" },
+  { id: "heart3d", label: "3D 爱心" },
+  { id: "cake3d", label: "3D 蛋糕" },
   { id: "fireworks", label: "烟花计时" },
-  { id: "popups", label: "满屏弹窗" },
+  { id: "countdown", label: "星空倒计时" },
 ];
 
 export function HomePage() {
@@ -62,7 +63,7 @@ export function HomePage() {
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-300">
-              零编程门槛，内置满屏烟花计时、3D 粒子爱心、弹窗轰炸、逃跑表白与火漆刮刮乐信封，一键生成短链与高清二维码海报。
+              零编程门槛，内置 12 款全场景爆款模板——3D 粒子爱心与蛋糕、烟花计时、第一杯奶茶、星空倒计时、文字雨与刮刮乐信封，一键生成短链与高清二维码海报。
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -120,7 +121,7 @@ export function HomePage() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              精选爆款互动模板
+              全场景爆款互动模板（{TEMPLATES.length} 款）
             </h2>
             <p className="mt-2 text-sm text-slate-400">
               点击任意模板即可修改文案、上传合照与背景音乐，实时预览并永久保存短链
@@ -145,20 +146,13 @@ export function HomePage() {
           </div>
         </div>
 
-        {/* Asymmetric 2+3 Bento Grid when showing all 5, responsive grid otherwise */}
-        <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-6">
-          {filtered.map((tpl, idx) => {
-            const spanClass =
-              filtered.length === 5
-                ? idx < 2
-                  ? "md:col-span-3"
-                  : "md:col-span-2"
-                : "md:col-span-3 lg:col-span-2";
-
+        {/* Balanced responsive 3-column grid for all 12 templates */}
+        <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((tpl) => {
             return (
               <div
                 key={tpl.id}
-                className={`group flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-[#12141B] transition hover:border-rose-400/40 ${spanClass}`}
+                className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-[#12141B] transition hover:border-rose-400/40"
               >
                 <div>
                   <div
