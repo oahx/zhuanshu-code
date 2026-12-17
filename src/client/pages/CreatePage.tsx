@@ -4,9 +4,11 @@ import {
   CheckCircle,
   Crown,
   DeviceMobile,
+  Eye,
   Image as ImageIcon,
   Key,
   LockSimple,
+  MagicWand,
   MusicNotes,
   Sparkle,
   Trash,
@@ -43,12 +45,46 @@ export function CreatePage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
+  const [fullPreviewOpen, setFullPreviewOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"content" | "media" | "privacy">(
+    "content"
+  );
 
   const [published, setPublished] = useState<{
     shareUrl: string;
     title: string;
     hasPassword: boolean;
   } | null>(null);
+
+  const applyInspirationPreset = () => {
+    const presets = [
+      {
+        headline: "星河万里，你是我的唯一偏爱",
+        subtitle: "所有温柔与浪漫，都想毫无保留地奔向你",
+        lines:
+          "遇见你之后，连风吹过来的方向都是甜的。\n世界很大，但装下你就刚刚好。\n以后的春夏秋冬，都想和你一起慢慢走。",
+      },
+      {
+        headline: "岁岁常欢愉 · 生日快乐",
+        subtitle: "愿你眼里总有光芒，永远自由热烈",
+        lines:
+          "这一年辛苦啦，谢谢你一直那么认真地生活。\n新的一岁，愿所有好运都偏心于你。\n不管几岁，在我这里你永远可以做小朋友。",
+      },
+      {
+        headline: "降温啦，把满屏温柔都寄给你",
+        subtitle: "记得多穿一点，想我的时候随时发消息",
+        lines:
+          "外面的风有点凉，记得围好围巾喝杯热奶茶。\n累了就停下来靠一会儿，我一直都在。\n今天也要顺顺利利，把烦恼全部清空！",
+      },
+    ];
+    const picked = presets[Math.floor(Math.random() * presets.length)];
+    setConfig((prev) => ({
+      ...prev,
+      headline: picked.headline,
+      subtitle: picked.subtitle,
+      lines: prev.lines !== undefined ? picked.lines : prev.lines,
+    }));
+  };
 
   // Sync defaults when switching templates
   useEffect(() => {
@@ -184,10 +220,48 @@ export function CreatePage() {
               </div>
             </div>
 
+            {/* Clean 3-Step Studio Switcher Tabs */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#12141B] p-2">
+              <div className="flex flex-1 gap-1.5">
+                {[
+                  { id: "content" as const, label: "1. 文案与效果" },
+                  { id: "media" as const, label: "2. 音乐与开屏" },
+                  { id: "privacy" as const, label: "3. 暗号与卡密" },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex-1 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                      activeTab === tab.id
+                        ? "bg-rose-500 text-white shadow-md shadow-rose-500/25"
+                        : "text-slate-300 hover:bg-white/6 hover:text-white"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              {activeTab === "content" && (
+                <button
+                  type="button"
+                  onClick={applyInspirationPreset}
+                  className="inline-flex items-center gap-1 rounded-xl border border-rose-400/30 bg-rose-500/12 px-3 py-2 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20"
+                >
+                  <MagicWand size={14} weight="fill" />
+                  <span>换组文案</span>
+                </button>
+              )}
+            </div>
+
             {/* Dynamic Template Fields */}
-            <div className="space-y-4 rounded-2xl border border-white/10 bg-[#12141B] p-5">
+            <div
+              className={`space-y-4 rounded-2xl border border-white/10 bg-[#12141B] p-5 ${
+                activeTab === "content" ? "block" : "hidden"
+              }`}
+            >
               <h2 className="text-sm font-semibold text-white">
-                1. 自定义内容与文案
+                自定义内容与文案
               </h2>
 
               {template.fields.map((field) => {
@@ -396,10 +470,14 @@ export function CreatePage() {
             </div>
 
             {/* BGM & Opening Cover */}
-            <div className="space-y-4 rounded-2xl border border-white/10 bg-[#12141B] p-5">
+            <div
+              className={`space-y-4 rounded-2xl border border-white/10 bg-[#12141B] p-5 ${
+                activeTab === "media" ? "block" : "hidden"
+              }`}
+            >
               <div className="flex items-center gap-2 text-sm font-semibold text-white">
                 <MusicNotes size={17} className="text-rose-400" />
-                <span>2. 背景音乐与微信开屏引导</span>
+                <span>背景音乐与微信开屏引导</span>
               </div>
 
               <div className="space-y-1.5">
@@ -483,10 +561,14 @@ export function CreatePage() {
             </div>
 
             {/* Password & VIP Redeem Code */}
-            <div className="space-y-4 rounded-2xl border border-white/10 bg-[#12141B] p-5">
+            <div
+              className={`space-y-4 rounded-2xl border border-white/10 bg-[#12141B] p-5 ${
+                activeTab === "privacy" ? "block" : "hidden"
+              }`}
+            >
               <div className="flex items-center gap-2 text-sm font-semibold text-white">
                 <LockSimple size={17} className="text-rose-400" />
-                <span>3. 隐私暗号与卡密特权</span>
+                <span>隐私暗号与卡密特权</span>
               </div>
 
               <div className="space-y-1.5">
@@ -608,10 +690,34 @@ export function CreatePage() {
                   preview
                 />
               </div>
+
+              <button
+                type="button"
+                onClick={() => setFullPreviewOpen(true)}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/6 px-4 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/12"
+              >
+                <Eye size={14} />
+                <span>全屏沉浸预览当前效果</span>
+              </button>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Desktop Fullscreen Interactive Preview Modal */}
+      {fullPreviewOpen && (
+        <div className="fixed inset-0 z-50 bg-[#05060A]">
+          <button
+            type="button"
+            onClick={() => setFullPreviewOpen(false)}
+            className="fixed right-5 top-5 z-50 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/70 px-4 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:bg-black/90"
+          >
+            <X size={14} />
+            <span>退出全屏预览</span>
+          </button>
+          <TemplateRenderer templateId={template.id} config={config} />
+        </div>
+      )}
 
       {/* Mobile floating preview toggle */}
       <button

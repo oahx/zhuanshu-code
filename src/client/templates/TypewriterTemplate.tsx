@@ -8,6 +8,7 @@ import {
   Quotes,
 } from "@phosphor-icons/react";
 import type { WorkConfig } from "../../shared/types";
+import { AmbientCanvas } from "../components/AmbientCanvas";
 
 interface Props {
   config: WorkConfig;
@@ -63,11 +64,12 @@ export function TypewriterTemplate({ config }: Props) {
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#0B0C10] px-5 pb-20 pt-12">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(244,63,94,0.16),transparent_60%)]" />
+    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#170C13] via-[#0F0A11] to-[#08070B] px-5 pb-20 pt-12">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(244,63,94,0.2),transparent_60%)]" />
+      <AmbientCanvas kind="petals" density={36} />
 
       {/* Stitched editorial paper card */}
-      <div className="relative z-10 w-full max-w-md rounded-2xl border border-rose-300/20 bg-[#12141B]/95 p-3 shadow-2xl">
+      <div className="glass-luxe relative z-10 w-full max-w-md rounded-3xl p-3">
         <div className="rounded-xl border border-dashed border-rose-400/35 p-5 sm:p-6">
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
             <span className="text-xs font-medium text-rose-300">

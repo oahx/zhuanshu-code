@@ -12,6 +12,7 @@ import {
 import { TEMPLATES } from "../../shared/templates";
 import type { TemplateCategory, TemplateId } from "../../shared/types";
 import { Navbar } from "../components/Navbar";
+import { AmbientCanvas } from "../components/AmbientCanvas";
 import { TemplateRenderer } from "../templates/TemplateRenderer";
 
 const CATEGORIES: { value: TemplateCategory; label: string }[] = [
@@ -45,10 +46,11 @@ export function HomePage() {
     <div className="min-h-[100dvh] bg-[#0B0C10] text-slate-50">
       <Navbar />
 
-      {/* Split-Screen Hero */}
+      {/* Split-Screen Atmospheric Hero */}
       <section className="relative overflow-hidden border-b border-white/8">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_75%_25%,rgba(244,63,94,0.18),transparent_55%)]" />
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 pb-16 pt-12 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:pb-20 lg:pt-16">
+        <AmbientCanvas kind="stardust" density={42} interactive={false} />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_72%_32%,rgba(244,63,94,0.24),transparent_56%)]" />
+        <div className="relative z-10 mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 pb-16 pt-12 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:pb-20 lg:pt-16">
           {/* Left copy stack (strictly <= 4 elements) */}
           <div className="lg:col-span-7">
             <div className="inline-flex items-center gap-2 rounded-full border border-rose-400/25 bg-rose-500/10 px-3.5 py-1 text-xs font-medium text-rose-200">
@@ -56,10 +58,12 @@ export function HomePage() {
               <span>Cloudflare 边缘全栈驱动 · 微信扫码直达</span>
             </div>
 
-            <h1 className="mt-5 text-4xl font-bold leading-[1.12] tracking-tight text-white sm:text-5xl lg:text-6xl">
+            <h1 className="font-serif-editorial mt-5 text-4xl font-bold leading-[1.16] tracking-tight text-white sm:text-5xl lg:text-6xl">
               三分钟写一份
               <br />
-              <span className="text-rose-400">让 TA 心动的专属代码</span>
+              <span className="bg-gradient-to-r from-rose-400 via-pink-300 to-amber-200 bg-clip-text text-transparent">
+                让 TA 心动的专属代码
+              </span>
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-300">

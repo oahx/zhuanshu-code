@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ArrowClockwise, Eye, Heart, X } from "@phosphor-icons/react";
 import type { WorkConfig } from "../../shared/types";
+import { AmbientCanvas } from "../components/AmbientCanvas";
 
 interface Props {
   config: WorkConfig;
@@ -17,11 +18,33 @@ interface PopupNode {
   tone: number;
 }
 
-const TONES = [
-  "border-rose-400/35 bg-[#1D1117]/92 text-rose-50",
-  "border-amber-300/30 bg-[#1B1612]/92 text-amber-50",
-  "border-pink-400/30 bg-[#1B121A]/92 text-pink-50",
-  "border-white/15 bg-[#141720]/92 text-slate-100",
+// Iconic dreamy pastel macaron popups (viral WeChat/Douyin aesthetic)
+const MACARON_TONES = [
+  {
+    card: "bg-[#FFF0F5]/95 border-[#FBCFE8] text-[#4C1D3D]",
+    bar: "bg-[#FCE7F3] border-[#FBCFE8] text-[#9D174D]",
+    dot: "bg-[#F43F5E]",
+  },
+  {
+    card: "bg-[#FFF7ED]/95 border-[#FED7AA] text-[#431407]",
+    bar: "bg-[#FFEDD5] border-[#FED7AA] text-[#9A3412]",
+    dot: "bg-[#FB923C]",
+  },
+  {
+    card: "bg-[#F0F9FF]/95 border-[#BAE6FD] text-[#0C4A6E]",
+    bar: "bg-[#E0F2FE] border-[#BAE6FD] text-[#0369A1]",
+    dot: "bg-[#38BDF8]",
+  },
+  {
+    card: "bg-[#FAF5FF]/95 border-[#E9D5FF] text-[#3B0764]",
+    bar: "bg-[#F3E8FF] border-[#E9D5FF] text-[#7E22CE]",
+    dot: "bg-[#C084FC]",
+  },
+  {
+    card: "bg-[#FEFCE8]/95 border-[#FEF08A] text-[#422006]",
+    bar: "bg-[#FEF9C3] border-[#FEF08A] text-[#A16207]",
+    dot: "bg-[#FACC15]",
+  },
 ];
 
 export function PopupsTemplate({ config, preview = false }: Props) {
@@ -31,7 +54,7 @@ export function PopupsTemplate({ config, preview = false }: Props) {
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean)
-        .slice(0, 22),
+        .slice(0, 24),
     [config.popupMessages]
   );
 
@@ -51,20 +74,19 @@ export function PopupsTemplate({ config, preview = false }: Props) {
       }
       const currentIdx = idx;
       idx += 1;
-      // Deterministic spiral-ish scatter so cards cover the canvas naturally
       const cols = preview ? 2 : 3;
       const col = currentIdx % cols;
       const row = Math.floor(currentIdx / cols);
-      const jitterX = ((currentIdx * 37 + runSeed * 13) % 18) - 9;
+      const jitterX = ((currentIdx * 37 + runSeed * 13) % 16) - 8;
       const jitterY = ((currentIdx * 29 + runSeed * 17) % 12) - 6;
 
       const xPct = Math.min(
-        preview ? 54 : 66,
-        Math.max(4, (col / cols) * 68 + 6 + jitterX)
+        preview ? 50 : 66,
+        Math.max(4, (col / cols) * 66 + 6 + jitterX)
       );
       const yPct = Math.min(
-        76,
-        Math.max(8, ((row * 13.5) % 68) + 8 + jitterY)
+        74,
+        Math.max(7, ((row * 13) % 66) + 7 + jitterY)
       );
 
       setVisibleNodes((prev) => [
@@ -74,11 +96,11 @@ export function PopupsTemplate({ config, preview = false }: Props) {
           text: messages[currentIdx],
           xPct,
           yPct,
-          rotate: ((currentIdx * 7) % 9) - 4,
-          tone: currentIdx % TONES.length,
+          rotate: ((currentIdx * 7) % 11) - 5,
+          tone: currentIdx % MACARON_TONES.length,
         },
       ]);
-    }, preview ? 190 : 210);
+    }, preview ? 180 : 190);
 
     return () => window.clearInterval(timer);
   }, [messages, runSeed, preview]);
@@ -88,85 +110,90 @@ export function PopupsTemplate({ config, preview = false }: Props) {
   };
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#0B0C10]">
-      {/* Ambient rose backdrop */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(244,63,94,0.22),transparent_60%)]" />
+    <div className="relative h-full w-full overflow-hidden bg-gradient-to-b from-[#160B14] via-[#120A14] to-[#08070E]">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(244,63,94,0.28),transparent_62%)]" />
+      <AmbientCanvas kind="hearts" density={preview ? 24 : 46} />
 
-      {/* Center hero dedication card */}
+      {/* Center luminous glass dedication card */}
       <div className="relative z-10 flex h-full flex-col items-center justify-center px-6 text-center">
-        <div className="w-full max-w-sm rounded-2xl border border-rose-400/30 bg-[#12141B]/88 p-6 shadow-2xl shadow-rose-950/40 backdrop-blur-xl">
-          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-rose-500/20 text-rose-400">
-            <Heart size={22} weight="fill" />
+        <div className="glass-luxe w-full max-w-sm rounded-3xl p-6">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/25 text-rose-300 shadow-[0_0_24px_rgba(244,63,94,0.45)]">
+            <Heart size={24} weight="fill" />
           </div>
-          <p className="text-xs font-medium text-rose-300">
+          <p className="text-xs font-medium text-rose-200">
             To {config.recipient || "最在乎的你"}
           </p>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
+          <h1 className="font-serif-editorial mt-2 text-2xl font-bold tracking-wide text-white">
             {config.headline || "满屏都是想叮嘱你的话"}
           </h1>
-          <p className="mt-3 text-sm leading-relaxed text-slate-300">
+          <p className="mt-3 text-sm leading-relaxed text-rose-100/85">
             {config.subtitle || "愿你被世界温柔相待"}
           </p>
           {config.sender && (
-            <p className="mt-4 text-xs text-slate-400">—— {config.sender}</p>
+            <p className="mt-4 text-xs text-rose-200/70">—— {config.sender}</p>
           )}
         </div>
       </div>
 
-      {/* Cascading popups layer */}
+      {/* Dreamy Macaron Pastel Cascading Popups */}
       <AnimatePresence>
         {!cleared &&
-          visibleNodes.map((node, index) => (
-            <motion.div
-              key={node.id}
-              initial={{ opacity: 0, scale: 0.72, y: 18 }}
-              animate={{ opacity: 1, scale: 1, y: 0, rotate: node.rotate }}
-              exit={{ opacity: 0, scale: 0.7 }}
-              transition={{ type: "spring", stiffness: 280, damping: 22 }}
-              drag={!preview}
-              dragMomentum={false}
-              style={{
-                left: `${node.xPct}%`,
-                top: `${node.yPct}%`,
-                zIndex: 20 + index,
-              }}
-              className={`absolute w-[186px] sm:w-[220px] cursor-grab rounded-xl border shadow-xl backdrop-blur-md active:cursor-grabbing ${TONES[node.tone]}`}
-            >
-              <div className="flex items-center justify-between border-b border-white/10 px-3 py-1.5 text-[10px] text-white/60">
-                <div className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-rose-400" />
-                  <span className="font-mono-code">温馨提示</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => dismissOne(node.id)}
-                  className="rounded p-0.5 text-white/50 hover:bg-white/10 hover:text-white"
-                  aria-label="关闭弹窗"
+          visibleNodes.map((node, index) => {
+            const tone = MACARON_TONES[node.tone];
+            return (
+              <motion.div
+                key={node.id}
+                initial={{ opacity: 0, scale: 0.65, y: 24 }}
+                animate={{ opacity: 1, scale: 1, y: 0, rotate: node.rotate }}
+                exit={{ opacity: 0, scale: 0.65 }}
+                transition={{ type: "spring", stiffness: 300, damping: 20 }}
+                drag={!preview}
+                dragMomentum={false}
+                style={{
+                  left: `${node.xPct}%`,
+                  top: `${node.yPct}%`,
+                  zIndex: 20 + index,
+                }}
+                className={`absolute w-[184px] sm:w-[224px] cursor-grab overflow-hidden rounded-2xl border shadow-[0_14px_34px_rgba(0,0,0,0.36)] active:cursor-grabbing ${tone.card}`}
+              >
+                <div
+                  className={`flex items-center justify-between border-b px-3 py-1.5 text-[10px] font-semibold ${tone.bar}`}
                 >
-                  <X size={11} />
-                </button>
-              </div>
-              <div className="px-3.5 py-3 text-xs leading-relaxed font-medium">
-                {node.text}
-              </div>
-            </motion.div>
-          ))}
+                  <div className="flex items-center gap-1.5">
+                    <span className={`h-2 w-2 rounded-full ${tone.dot}`} />
+                    <span>温柔提醒</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => dismissOne(node.id)}
+                    className="rounded-full p-0.5 opacity-60 hover:opacity-100"
+                    aria-label="关闭弹窗"
+                  >
+                    <X size={11} weight="bold" />
+                  </button>
+                </div>
+                <div className="px-3.5 py-3 text-xs leading-relaxed font-semibold">
+                  {node.text}
+                </div>
+              </motion.div>
+            );
+          })}
       </AnimatePresence>
 
       {/* Bottom quick control bar */}
-      <div className="absolute inset-x-0 bottom-20 z-50 flex items-center justify-center gap-2.5 px-4">
+      <div className="absolute inset-x-0 bottom-16 z-50 flex items-center justify-center gap-2.5 px-4">
         <button
           type="button"
           onClick={() => setCleared((c) => !c)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/70 px-4 py-2 text-xs font-medium text-white backdrop-blur-md transition hover:bg-black/90"
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/55 px-4 py-2 text-xs font-medium text-white backdrop-blur-md transition hover:bg-black/75"
         >
           <Eye size={14} />
-          <span>{cleared ? "显示全部弹窗" : "收起弹窗看主卡"}</span>
+          <span>{cleared ? "显示全部弹窗" : "收起看主卡片"}</span>
         </button>
         <button
           type="button"
           onClick={() => setRunSeed((s) => s + 1)}
-          className="inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/30 transition active:scale-[0.98] hover:bg-rose-400"
+          className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-pink-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/35 transition hover:brightness-110 active:scale-[0.98]"
         >
           <ArrowClockwise size={14} weight="bold" />
           <span>再来一波刷屏</span>

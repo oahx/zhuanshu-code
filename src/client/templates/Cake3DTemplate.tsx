@@ -12,18 +12,43 @@ interface CakeParticle {
   x: number;
   y: number;
   z: number;
-  hue: number;
-  light: number;
+  spriteIdx: number;
   size: number;
-  kind: "body" | "icing" | "candle" | "flame";
+  kind: "body" | "ribbon" | "candle" | "flame" | "halo";
   phase: number;
+}
+
+interface WishSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  alpha: number;
+  spriteIdx: number;
+  size: number;
+}
+
+function makeSprite(hex: string): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = 32;
+  c.height = 32;
+  const gctx = c.getContext("2d")!;
+  const g = gctx.createRadialGradient(16, 16, 0.5, 16, 16, 16);
+  g.addColorStop(0, "#FFFFFF");
+  g.addColorStop(0.28, hex);
+  g.addColorStop(0.66, `${hex}55`);
+  g.addColorStop(1, `${hex}00`);
+  gctx.fillStyle = g;
+  gctx.fillRect(0, 0, 32, 32);
+  return c;
 }
 
 export function Cake3DTemplate({ config, preview = false }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const dragRef = useRef({ active: false, lastX: 0, rotY: 0, velY: 0.008 });
+  const dragRef = useRef({ active: false, lastX: 0, rotY: 0, velY: 0.0085 });
   const blownRef = useRef(false);
+  const burstTriggerRef = useRef<(() => void) | null>(null);
 
   const [blown, setBlown] = useState(false);
 
@@ -53,190 +78,223 @@ export function Cake3DTemplate({ config, preview = false }: Props) {
     const ro = new ResizeObserver(resize);
     ro.observe(container);
 
+    // 0: rose, 1: champagne gold, 2: candle flame orange-gold, 3: warm white, 4: soft blue smoke
+    const sprites = [
+      makeSprite("#FF5E8A"),
+      makeSprite("#FBBF24"),
+      makeSprite("#FB923C"),
+      makeSprite("#FFF7ED"),
+      makeSprite("#94A3B8"),
+    ];
+
     const pts: CakeParticle[] = [];
     const density = preview ? 0.55 : 1;
 
-    // Bottom tier (y: 4 to 11, radius ~14)
-    const addCylinder = (
+    const addTier = (
       count: number,
       radius: number,
       yTop: number,
       yBottom: number,
-      hue: number,
-      light: number
+      spriteIdx: number
     ) => {
       for (let i = 0; i < Math.round(count * density); i++) {
         const angle = Math.random() * Math.PI * 2;
-        const onTop = Math.random() < 0.34;
+        const onTop = Math.random() < 0.32;
         const r = onTop ? Math.sqrt(Math.random()) * radius : radius;
         const y = onTop ? yTop : yTop + Math.random() * (yBottom - yTop);
         pts.push({
           x: Math.cos(angle) * r,
           y,
           z: Math.sin(angle) * r,
-          hue: hue + (Math.random() - 0.5) * 14,
-          light,
-          size: Math.random() * 1.6 + 1.2,
-          kind: onTop ? "icing" : "body",
+          spriteIdx: onTop && Math.random() < 0.45 ? 3 : spriteIdx,
+          size: 3.1 + Math.random() * 2.5,
+          kind: "body",
           phase: Math.random() * Math.PI * 2,
+        });
+      }
+      // Scalloped pearl cream border
+      const rimCount = Math.round(64 * density);
+      for (let i = 0; i < rimCount; i++) {
+        const a = (i / rimCount) * Math.PI * 2;
+        pts.push({
+          x: Math.cos(a) * (radius + 0.35),
+          y: yTop + Math.sin(a * 10) * 0.55,
+          z: Math.sin(a) * (radius + 0.35),
+          spriteIdx: 3,
+          size: 4.1,
+          kind: "ribbon",
+          phase: a,
         });
       }
     };
 
-    // Tier 1 (bottom warm champagne-rose)
-    addCylinder(420, 14.5, 2.5, 10.5, 348, 72);
-    // Scalloped cream rim on tier 1
-    for (let i = 0; i < Math.round(90 * density); i++) {
-      const angle = (i / Math.round(90 * density)) * Math.PI * 2;
-      const wave = Math.sin(angle * 12) * 0.7;
+    // 3-tier cake
+    addTier(460, 15.2, 4.2, 11.4, 0);
+    addTier(340, 10.6, -2.0, 4.0, 1);
+    addTier(220, 6.4, -6.8, -2.1, 0);
+
+    // Golden spiral ribbon ascending around the cake
+    const spiralCount = Math.round(130 * density);
+    for (let i = 0; i < spiralCount; i++) {
+      const t = i / spiralCount;
+      const angle = t * Math.PI * 6;
+      const r = 17.5 - t * 10.5;
+      const y = 11.5 - t * 18.5;
       pts.push({
-        x: Math.cos(angle) * 14.8,
-        y: 2.8 + wave,
-        z: Math.sin(angle) * 14.8,
-        hue: 38,
-        light: 88,
-        size: 2.1,
-        kind: "icing",
-        phase: angle,
+        x: Math.cos(angle) * r,
+        y,
+        z: Math.sin(angle) * r,
+        spriteIdx: 1,
+        size: 3.8,
+        kind: "ribbon",
+        phase: t * Math.PI * 4,
       });
     }
 
-    // Tier 2 (top tier)
-    addCylinder(290, 9.2, -4.5, 2.4, 355, 78);
-    // Crown icing pearls
-    for (let i = 0; i < Math.round(64 * density); i++) {
-      const angle = (i / Math.round(64 * density)) * Math.PI * 2;
+    // Glowing base starlight halo ring
+    const haloCount = Math.round(110 * density);
+    for (let i = 0; i < haloCount; i++) {
+      const a = (i / haloCount) * Math.PI * 2;
+      const r = 18.5 + (Math.random() - 0.5) * 3.2;
       pts.push({
-        x: Math.cos(angle) * 9.3,
-        y: -4.4 + Math.sin(angle * 8) * 0.45,
-        z: Math.sin(angle) * 9.3,
-        hue: 40,
-        light: 90,
-        size: 1.9,
-        kind: "icing",
-        phase: angle,
+        x: Math.cos(a) * r,
+        y: 12.2,
+        z: Math.sin(a) * r,
+        spriteIdx: i % 2 === 0 ? 1 : 3,
+        size: 3.2,
+        kind: "halo",
+        phase: a,
       });
     }
 
-    // 3 Candles + flickering flame clusters
+    // 5 candles + bright volumetric flame tips
     const candleOffsets = [
       { x: 0, z: 0 },
-      { x: -3.6, z: 1.8 },
-      { x: 3.6, z: -1.6 },
+      { x: -3.0, z: 1.8 },
+      { x: 3.0, z: 1.8 },
+      { x: -2.4, z: -2.4 },
+      { x: 2.4, z: -2.4 },
     ];
     for (const c of candleOffsets) {
-      for (let i = 0; i < Math.round(28 * density); i++) {
-        const t = i / Math.round(28 * density);
+      for (let i = 0; i < Math.round(22 * density); i++) {
+        const t = i / Math.round(22 * density);
         pts.push({
-          x: c.x + (Math.random() - 0.5) * 0.65,
-          y: -4.6 - t * 5.2,
-          z: c.z + (Math.random() - 0.5) * 0.65,
-          hue: 345,
-          light: 82,
-          size: 1.7,
+          x: c.x + (Math.random() - 0.5) * 0.45,
+          y: -6.9 - t * 4.8,
+          z: c.z + (Math.random() - 0.5) * 0.45,
+          spriteIdx: 3,
+          size: 3.2,
           kind: "candle",
-          phase: t * 6,
+          phase: t * 4,
         });
       }
-      for (let i = 0; i < Math.round(24 * density); i++) {
+      for (let i = 0; i < Math.round(26 * density); i++) {
         const hRatio = Math.random();
-        const spread = (1 - hRatio) * 0.95;
+        const spread = (1 - hRatio) * 0.85;
         pts.push({
           x: c.x + (Math.random() - 0.5) * spread,
-          y: -10.2 - hRatio * 2.8,
+          y: -12.1 - hRatio * 3.0,
           z: c.z + (Math.random() - 0.5) * spread,
-          hue: 32 + hRatio * 24,
-          light: 74 + hRatio * 22,
-          size: 2.3 - hRatio * 0.8,
+          spriteIdx: hRatio < 0.35 ? 3 : 2,
+          size: 4.8 - hRatio * 1.4,
           kind: "flame",
           phase: Math.random() * Math.PI * 2,
         });
       }
     }
 
-    // Celebratory floating sparks after blowing candles
-    const sparks = Array.from({ length: preview ? 30 : 65 }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      vy: -(0.0012 + Math.random() * 0.0022),
-      r: Math.random() * 2 + 0.8,
-      hue: 340 + Math.random() * 55,
-    }));
+    const wishSparks: WishSpark[] = [];
+    burstTriggerRef.current = () => {
+      for (let i = 0; i < 95; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 1.8 + Math.random() * 6.5;
+        wishSparks.push({
+          x: width * 0.5,
+          y: height * 0.42,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - 2.2,
+          alpha: 1,
+          spriteIdx: i % 3,
+          size: 4 + Math.random() * 4.5,
+        });
+      }
+    };
 
     let time = 0;
     let rafId = 0;
 
     const render = () => {
       rafId = window.requestAnimationFrame(render);
-      time += 0.028;
+      time += 0.025;
 
       if (!dragRef.current.active) {
         dragRef.current.rotY += dragRef.current.velY;
-        dragRef.current.velY += (0.008 - dragRef.current.velY) * 0.03;
+        dragRef.current.velY += (0.0085 - dragRef.current.velY) * 0.03;
       }
 
-      ctx.fillStyle = "#0B0C10";
+      const bg = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.42,
+        12,
+        width * 0.5,
+        height * 0.48,
+        Math.max(width, height) * 0.72
+      );
+      bg.addColorStop(0, blownRef.current ? "#1B0C18" : "#1C130C");
+      bg.addColorStop(0.55, "#0B0A10");
+      bg.addColorStop(1, "#05060A");
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, width, height);
 
       const cx = width * 0.5;
-      const cy = height * 0.5;
+      const cy = height * 0.51;
       const scale = Math.min(width, height) * 0.022;
 
-      const glow = ctx.createRadialGradient(
+      // Warm candlelight ambient halo
+      const halo = ctx.createRadialGradient(
+        cx,
+        cy - scale * 8,
+        8,
         cx,
         cy - scale * 4,
-        10,
-        cx,
-        cy,
-        Math.min(width, height) * 0.48
+        Math.min(width, height) * 0.45
       );
-      glow.addColorStop(
+      halo.addColorStop(
         0,
         blownRef.current
           ? "rgba(244, 63, 94, 0.25)"
-          : "rgba(251, 191, 36, 0.24)"
+          : "rgba(251, 191, 36, 0.34)"
       );
-      glow.addColorStop(1, "rgba(11, 12, 16, 0)");
-      ctx.fillStyle = glow;
+      halo.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = halo;
       ctx.fillRect(0, 0, width, height);
-
-      // Ambient / wish sparks
-      for (const s of sparks) {
-        s.y += blownRef.current ? s.vy * 2.6 : s.vy * 0.6;
-        if (s.y < -0.05) {
-          s.y = 1.05;
-          s.x = Math.random();
-        }
-        ctx.fillStyle = `hsla(${s.hue}, 92%, 76%, ${blownRef.current ? 0.72 : 0.28})`;
-        ctx.beginPath();
-        ctx.arc(s.x * width, s.y * height, s.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
 
       const cosY = Math.cos(dragRef.current.rotY);
       const sinY = Math.sin(dragRef.current.rotY);
-      const tilt = 0.26;
+      const tilt = 0.28;
       const cosX = Math.cos(tilt);
       const sinX = Math.sin(tilt);
 
-      const projected = pts.map((p) => {
+      ctx.globalCompositeOperation = "lighter";
+
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
         let px = p.x;
         let py = p.y;
         let pz = p.z;
-        let alpha = 0.86;
-        let hue = p.hue;
+        let spriteIdx = p.spriteIdx;
+        let alpha = 0.88;
 
         if (p.kind === "flame") {
           if (blownRef.current) {
-            // Soft rising smoke wisps
-            py -= ((time * 2.5 + p.phase) % 6) * 0.9;
-            px += Math.sin(time * 2 + p.phase) * 0.9;
-            hue = 210;
-            alpha = 0.25;
+            py -= ((time * 2.6 + p.phase) % 7) * 0.95;
+            px += Math.sin(time * 2.4 + p.phase) * 1.1;
+            spriteIdx = 4;
+            alpha = 0.28;
           } else {
-            px += Math.sin(time * 5 + p.phase) * 0.28;
-            py += Math.cos(time * 6 + p.phase) * 0.22;
-            alpha = 0.95;
+            px += Math.sin(time * 6 + p.phase) * 0.28;
+            py += Math.cos(time * 7 + p.phase) * 0.24;
+            alpha = 0.96;
           }
         }
 
@@ -244,27 +302,41 @@ export function Cake3DTemplate({ config, preview = false }: Props) {
         const rz1 = px * sinY + pz * cosY;
         const ry = py * cosX - rz1 * sinX;
         const rz = py * sinX + rz1 * cosX;
+        const perspective = 44 / (44 - rz);
+        if (perspective <= 0.1) continue;
 
-        const perspective = 42 / (42 - rz);
-        return {
-          sx: cx + rx * scale * perspective,
-          sy: cy + ry * scale * perspective,
-          z: rz,
-          size: p.size * perspective,
-          alpha: Math.min(1, Math.max(0.18, alpha * (0.65 + (rz + 14) / 36))),
-          hue,
-          light: p.light,
-        };
-      });
+        const sx = cx + rx * scale * perspective;
+        const sy = cy + ry * scale * perspective;
+        const sz = p.size * perspective * (preview ? 0.8 : 1);
+        const depthAlpha = Math.min(1, Math.max(0.2, (rz + 20) / 38));
 
-      projected.sort((a, b) => a.z - b.z);
-      ctx.globalCompositeOperation = "lighter";
-      for (const p of projected) {
-        ctx.fillStyle = `hsla(${p.hue}, 95%, ${p.light}%, ${p.alpha})`;
-        ctx.beginPath();
-        ctx.arc(p.sx, p.sy, p.size, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = alpha * depthAlpha * (0.78 + 0.22 * Math.sin(time * 2.5 + p.phase));
+        ctx.drawImage(sprites[spriteIdx], sx - sz, sy - sz, sz * 2, sz * 2);
       }
+
+      // Celebratory wish sparks
+      for (let i = wishSparks.length - 1; i >= 0; i--) {
+        const sp = wishSparks[i];
+        sp.vx *= 0.97;
+        sp.vy = sp.vy * 0.97 + 0.08;
+        sp.x += sp.vx;
+        sp.y += sp.vy;
+        sp.alpha -= 0.015;
+        if (sp.alpha <= 0.02) {
+          wishSparks.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = sp.alpha;
+        ctx.drawImage(
+          sprites[sp.spriteIdx],
+          sp.x - sp.size,
+          sp.y - sp.size,
+          sp.size * 2,
+          sp.size * 2
+        );
+      }
+
+      ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = "source-over";
     };
 
@@ -272,8 +344,14 @@ export function Cake3DTemplate({ config, preview = false }: Props) {
     return () => {
       window.cancelAnimationFrame(rafId);
       ro.disconnect();
+      burstTriggerRef.current = null;
     };
   }, [preview]);
+
+  const handleBlow = () => {
+    setBlown(true);
+    burstTriggerRef.current?.();
+  };
 
   return (
     <div
@@ -286,7 +364,7 @@ export function Cake3DTemplate({ config, preview = false }: Props) {
         if (!dragRef.current.active) return;
         const dx = e.clientX - dragRef.current.lastX;
         dragRef.current.lastX = e.clientX;
-        dragRef.current.rotY += dx * 0.011;
+        dragRef.current.rotY += dx * 0.012;
         dragRef.current.velY = dx * 0.004;
       }}
       onPointerUp={() => {
@@ -295,19 +373,18 @@ export function Cake3DTemplate({ config, preview = false }: Props) {
       onPointerCancel={() => {
         dragRef.current.active = false;
       }}
-      className="relative h-full w-full touch-none overflow-hidden bg-[#0B0C10] select-none"
+      className="relative h-full w-full touch-none overflow-hidden bg-[#05060A] select-none"
     >
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
 
-      {/* Top Birthday Header */}
-      <div className="pointer-events-none absolute inset-x-0 top-10 z-10 px-6 text-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/15 px-3 py-1 font-mono-code text-[10px] tracking-[0.16em] text-amber-200 uppercase">
+      <div className="pointer-events-none absolute inset-x-0 top-9 z-10 px-6 text-center">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-black/30 px-3.5 py-1 font-mono-code text-[10px] tracking-[0.18em] text-amber-200 uppercase backdrop-blur-md">
           <Cake size={13} weight="fill" />
           <span>{config.ageText || "HAPPY BIRTHDAY"}</span>
         </span>
         <h1
-          className={`mt-2.5 font-bold tracking-tight text-white ${
-            preview ? "text-xl" : "text-2xl sm:text-3xl"
+          className={`font-serif-editorial mt-2.5 font-bold tracking-wide text-white drop-shadow-[0_4px_22px_rgba(251,191,36,0.55)] ${
+            preview ? "text-xl" : "text-2xl sm:text-4xl"
           }`}
         >
           {config.headline || "闭上眼，吹灭这支专属星光蜡烛"}
@@ -317,8 +394,7 @@ export function Cake3DTemplate({ config, preview = false }: Props) {
         </p>
       </div>
 
-      {/* Bottom Action & Revealed Wish Card */}
-      <div className="absolute inset-x-0 bottom-20 z-20 flex flex-col items-center px-5">
+      <div className="absolute inset-x-0 bottom-16 z-20 flex flex-col items-center px-5">
         <AnimatePresence mode="wait">
           {!blown ? (
             <motion.button
@@ -327,8 +403,8 @@ export function Cake3DTemplate({ config, preview = false }: Props) {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9 }}
-              onClick={() => setBlown(true)}
-              className="inline-flex items-center gap-2 rounded-full bg-rose-500 px-6 py-3 text-sm font-semibold text-white shadow-xl shadow-rose-500/35 transition hover:bg-rose-400 active:scale-[0.97]"
+              onClick={handleBlow}
+              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-rose-500 to-amber-500 px-6 py-3 text-sm font-semibold text-white shadow-[0_8px_32px_rgba(244,63,94,0.45)] transition hover:brightness-110 active:scale-[0.97]"
             >
               <Wind size={18} weight="bold" />
               <span>吹灭蜡烛 · 许下心愿</span>
@@ -339,28 +415,28 @@ export function Cake3DTemplate({ config, preview = false }: Props) {
               initial={{ opacity: 0, y: 20, scale: 0.94 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ type: "spring", stiffness: 240, damping: 20 }}
-              className="w-full max-w-sm rounded-2xl border border-amber-300/30 bg-[#12141B]/92 p-5 text-center shadow-2xl backdrop-blur-xl"
+              className="glass-luxe w-full max-w-sm rounded-3xl p-5 text-center"
             >
               <div className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300">
                 <Sparkle size={14} weight="fill" />
-                <span>心愿已封存，必定成真</span>
+                <span>星光已记下你的心愿</span>
               </div>
-              <p className="whitespace-pre-line text-sm leading-relaxed text-slate-100">
+              <p className="whitespace-pre-line text-sm leading-relaxed text-white/95">
                 {config.wishText || "愿你岁岁常欢愉，万事皆胜意！"}
               </p>
               {config.photoUrl && (
                 <img
                   src={config.photoUrl}
                   alt="生日合照"
-                  className="mt-3 max-h-36 w-full rounded-xl border border-white/10 object-cover"
+                  className="mt-3 max-h-36 w-full rounded-2xl border border-white/15 object-cover"
                 />
               )}
-              <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-3 text-xs text-slate-400">
+              <div className="mt-3.5 flex items-center justify-between border-t border-white/10 pt-3 text-xs text-slate-300">
                 <span>—— {config.sender || "专属祝福"}</span>
                 <button
                   type="button"
                   onClick={() => setBlown(false)}
-                  className="inline-flex items-center gap-1 text-rose-300 hover:text-rose-200"
+                  className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200"
                 >
                   <Flame size={13} weight="fill" />
                   <span>重新点亮</span>

@@ -1,68 +1,69 @@
 import type { BgmPreset } from "../../shared/types";
 
-interface NoteStep {
-  freq: number;
+interface ChordStep {
+  melody: number;
+  bass?: number;
+  harmony?: number;
   dur: number;
 }
 
-// Built-in gentle Web Audio melodies (zero external dead links)
-const MELODIES: Record<Exclude<BgmPreset, "none">, NoteStep[]> = {
-  // Canon-inspired dreamy music box
+// Rich polyphonic music-box & dreamy pad arrangements (100% Web Audio, zero dead MP3 links)
+const MELODIES: Record<Exclude<BgmPreset, "none">, ChordStep[]> = {
   musicbox: [
-    { freq: 659.25, dur: 0.65 }, // E5
-    { freq: 587.33, dur: 0.65 }, // D5
-    { freq: 523.25, dur: 0.65 }, // C5
-    { freq: 493.88, dur: 0.65 }, // B4
-    { freq: 440.0, dur: 0.65 }, // A4
-    { freq: 392.0, dur: 0.65 }, // G4
-    { freq: 440.0, dur: 0.65 }, // A4
-    { freq: 493.88, dur: 0.75 }, // B4
-    { freq: 523.25, dur: 0.5 }, // C5
-    { freq: 659.25, dur: 0.5 }, // E5
-    { freq: 783.99, dur: 0.65 }, // G5
-    { freq: 659.25, dur: 0.65 }, // E5
-    { freq: 587.33, dur: 0.65 }, // D5
-    { freq: 523.25, dur: 0.9 }, // C5
+    { melody: 659.25, bass: 130.81, harmony: 329.63, dur: 0.62 },
+    { melody: 587.33, harmony: 392.0, dur: 0.62 },
+    { melody: 523.25, bass: 110.0, harmony: 329.63, dur: 0.62 },
+    { melody: 493.88, harmony: 392.0, dur: 0.62 },
+    { melody: 440.0, bass: 174.61, harmony: 261.63, dur: 0.62 },
+    { melody: 392.0, harmony: 261.63, dur: 0.62 },
+    { melody: 440.0, bass: 174.61, harmony: 349.23, dur: 0.62 },
+    { melody: 493.88, bass: 196.0, harmony: 392.0, dur: 0.72 },
+    { melody: 523.25, bass: 130.81, harmony: 329.63, dur: 0.48 },
+    { melody: 659.25, harmony: 392.0, dur: 0.48 },
+    { melody: 783.99, bass: 196.0, harmony: 493.88, dur: 0.62 },
+    { melody: 659.25, harmony: 392.0, dur: 0.62 },
+    { melody: 587.33, bass: 146.83, harmony: 349.23, dur: 0.62 },
+    { melody: 523.25, bass: 130.81, harmony: 329.63, dur: 0.96 },
   ],
-  // Happy Birthday slow music-box arrangement
   birthday: [
-    { freq: 392.0, dur: 0.36 }, // G4
-    { freq: 392.0, dur: 0.24 }, // G4
-    { freq: 440.0, dur: 0.58 }, // A4
-    { freq: 392.0, dur: 0.58 }, // G4
-    { freq: 523.25, dur: 0.58 }, // C5
-    { freq: 493.88, dur: 1.05 }, // B4
-    { freq: 392.0, dur: 0.36 }, // G4
-    { freq: 392.0, dur: 0.24 }, // G4
-    { freq: 440.0, dur: 0.58 }, // A4
-    { freq: 392.0, dur: 0.58 }, // G4
-    { freq: 587.33, dur: 0.58 }, // D5
-    { freq: 523.25, dur: 1.05 }, // C5
-    { freq: 392.0, dur: 0.36 }, // G4
-    { freq: 392.0, dur: 0.24 }, // G4
-    { freq: 783.99, dur: 0.58 }, // G5
-    { freq: 659.25, dur: 0.58 }, // E5
-    { freq: 523.25, dur: 0.58 }, // C5
-    { freq: 493.88, dur: 0.58 }, // B4
-    { freq: 440.0, dur: 0.9 }, // A4
+    { melody: 392.0, bass: 130.81, dur: 0.34 },
+    { melody: 392.0, dur: 0.24 },
+    { melody: 440.0, bass: 130.81, harmony: 329.63, dur: 0.56 },
+    { melody: 392.0, harmony: 261.63, dur: 0.56 },
+    { melody: 523.25, bass: 174.61, harmony: 329.63, dur: 0.56 },
+    { melody: 493.88, bass: 196.0, harmony: 392.0, dur: 1.02 },
+    { melody: 392.0, bass: 196.0, dur: 0.34 },
+    { melody: 392.0, dur: 0.24 },
+    { melody: 440.0, bass: 196.0, harmony: 349.23, dur: 0.56 },
+    { melody: 392.0, harmony: 293.66, dur: 0.56 },
+    { melody: 587.33, bass: 196.0, harmony: 392.0, dur: 0.56 },
+    { melody: 523.25, bass: 130.81, harmony: 329.63, dur: 1.02 },
+    { melody: 392.0, bass: 130.81, dur: 0.34 },
+    { melody: 392.0, dur: 0.24 },
+    { melody: 783.99, bass: 130.81, harmony: 523.25, dur: 0.56 },
+    { melody: 659.25, harmony: 392.0, dur: 0.56 },
+    { melody: 523.25, bass: 174.61, harmony: 349.23, dur: 0.56 },
+    { melody: 493.88, harmony: 329.63, dur: 0.56 },
+    { melody: 440.0, bass: 174.61, harmony: 349.23, dur: 0.92 },
   ],
-  // Starlight ambient piano arpeggio
   starlight: [
-    { freq: 523.25, dur: 0.55 },
-    { freq: 659.25, dur: 0.55 },
-    { freq: 783.99, dur: 0.55 },
-    { freq: 987.77, dur: 0.75 },
-    { freq: 880.0, dur: 0.55 },
-    { freq: 783.99, dur: 0.55 },
-    { freq: 659.25, dur: 0.75 },
-    { freq: 587.33, dur: 0.55 },
-    { freq: 659.25, dur: 0.55 },
-    { freq: 783.99, dur: 0.9 },
+    { melody: 523.25, bass: 130.81, harmony: 329.63, dur: 0.56 },
+    { melody: 659.25, harmony: 392.0, dur: 0.56 },
+    { melody: 783.99, bass: 164.81, harmony: 493.88, dur: 0.56 },
+    { melody: 987.77, harmony: 659.25, dur: 0.78 },
+    { melody: 880.0, bass: 174.61, harmony: 523.25, dur: 0.56 },
+    { melody: 783.99, harmony: 440.0, dur: 0.56 },
+    { melody: 659.25, bass: 196.0, harmony: 392.0, dur: 0.76 },
+    { melody: 587.33, bass: 146.83, harmony: 349.23, dur: 0.56 },
+    { melody: 659.25, harmony: 392.0, dur: 0.56 },
+    { melody: 783.99, bass: 130.81, harmony: 523.25, dur: 0.96 },
   ],
 };
 
 export class BgmPlayer {
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private delayNode: DelayNode | null = null;
   private timer: number | null = null;
   private htmlAudio: HTMLAudioElement | null = null;
   private playing = false;
@@ -85,12 +86,44 @@ export class BgmPlayer {
     return this.playing;
   }
 
+  private ensureContext() {
+    if (this.ctx) return this.ctx;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return null;
+
+    const ctx = new AudioCtx();
+    const master = ctx.createGain();
+    master.gain.value = 0.72;
+
+    // Gentle stereo-like echo feedback for dreamy music-box hall shimmer
+    const delay = ctx.createDelay(1.0);
+    delay.delayTime.value = 0.28;
+    const fb = ctx.createGain();
+    fb.gain.value = 0.26;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.24;
+
+    delay.connect(fb);
+    fb.connect(delay);
+    delay.connect(wet);
+    wet.connect(master);
+    master.connect(ctx.destination);
+
+    this.ctx = ctx;
+    this.masterGain = master;
+    this.delayNode = delay;
+    return ctx;
+  }
+
   start() {
     if (this.playing) return;
     if (this.customUrl) {
       this.htmlAudio = new Audio(this.customUrl);
       this.htmlAudio.loop = true;
-      this.htmlAudio.volume = 0.6;
+      this.htmlAudio.volume = 0.62;
       this.htmlAudio
         .play()
         .then(() => {
@@ -103,18 +136,10 @@ export class BgmPlayer {
     }
 
     if (this.preset === "none") return;
-
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-
-    if (!this.ctx) {
-      this.ctx = new AudioCtx();
-    }
-    if (this.ctx.state === "suspended") {
-      void this.ctx.resume();
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      void ctx.resume();
     }
 
     this.playing = true;
@@ -127,44 +152,77 @@ export class BgmPlayer {
     const step = notes[this.noteIndex % notes.length];
     this.noteIndex += 1;
 
-    this.playBellNote(step.freq, step.dur);
+    this.playBellNote(step.melody, step.dur, 0.08);
+    if (step.harmony) {
+      this.playBellNote(step.harmony, step.dur * 1.2, 0.036);
+    }
+    if (step.bass) {
+      this.playWarmPad(step.bass, step.dur * 2.2, 0.045);
+    }
+
     this.timer = window.setTimeout(
       () => this.scheduleNext(),
       Math.round(step.dur * 1000)
     );
   }
 
-  private playBellNote(freq: number, dur: number) {
-    if (!this.ctx) return;
+  private playBellNote(freq: number, dur: number, peak: number) {
+    if (!this.ctx || !this.masterGain || !this.delayNode) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
-    const overtone = this.ctx.createOscillator();
+    const sparkle = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    const overGain = this.ctx.createGain();
+    const sparkleGain = this.ctx.createGain();
 
     osc.type = "sine";
     osc.frequency.setValueAtTime(freq, now);
 
-    overtone.type = "triangle";
-    overtone.frequency.setValueAtTime(freq * 2, now);
+    sparkle.type = "triangle";
+    sparkle.frequency.setValueAtTime(freq * 2, now);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.085, now + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur * 1.45);
+    gain.gain.exponentialRampToValueAtTime(peak, now + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur * 1.65);
 
-    overGain.gain.setValueAtTime(0.0001, now);
-    overGain.gain.exponentialRampToValueAtTime(0.018, now + 0.02);
-    overGain.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.8);
+    sparkleGain.gain.setValueAtTime(0.0001, now);
+    sparkleGain.gain.exponentialRampToValueAtTime(peak * 0.22, now + 0.015);
+    sparkleGain.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.75);
 
     osc.connect(gain);
-    overtone.connect(overGain);
-    gain.connect(this.ctx.destination);
-    overGain.connect(this.ctx.destination);
+    sparkle.connect(sparkleGain);
+    gain.connect(this.masterGain);
+    gain.connect(this.delayNode);
+    sparkleGain.connect(this.masterGain);
 
     osc.start(now);
-    overtone.start(now);
-    osc.stop(now + dur * 1.5);
-    overtone.stop(now + dur * 0.9);
+    sparkle.start(now);
+    osc.stop(now + dur * 1.7);
+    sparkle.stop(now + dur * 0.8);
+  }
+
+  private playWarmPad(freq: number, dur: number, peak: number) {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, now);
+
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(420, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.25);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+
+    osc.start(now);
+    osc.stop(now + dur + 0.05);
   }
 
   stop() {
@@ -194,6 +252,8 @@ export class BgmPlayer {
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;
+      this.masterGain = null;
+      this.delayNode = null;
     }
   }
 }

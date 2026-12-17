@@ -2,6 +2,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ArrowClockwise, Gift, Sparkle, Trophy } from "@phosphor-icons/react";
 import type { WorkConfig } from "../../shared/types";
+import { AmbientCanvas } from "../components/AmbientCanvas";
 
 interface Props {
   config: WorkConfig;
@@ -20,8 +21,9 @@ export function MysteryBoxTemplate({ config }: Props) {
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-y-auto bg-[#0B0C10] px-5 pb-20 pt-12 text-center select-none">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(244,63,94,0.22),transparent_58%)]" />
+    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-y-auto bg-gradient-to-b from-[#1B0C14] via-[#100912] to-[#08070B] px-5 pb-20 pt-12 text-center select-none">
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(244,63,94,0.28),transparent_58%)]" />
+      <AmbientCanvas kind="gold" density={48} />
 
       <div className="relative z-10 w-full max-w-sm">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/30 bg-rose-500/15 px-3.5 py-1 text-xs font-medium text-rose-200">

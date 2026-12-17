@@ -32,7 +32,7 @@ export function PosterModal({
 }: Props) {
   const [posterUrl, setPosterUrl] = useState<string>("");
   const [loading, setLoading] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copiedMode, setCopiedMode] = useState<"none" | "url" | "wechat">("none");
 
   useEffect(() => {
     if (!open || !shareUrl) return;
@@ -62,8 +62,24 @@ export function PosterModal({
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      setCopiedMode("url");
+      window.setTimeout(() => setCopiedMode("none"), 2000);
+    } catch {
+      // fallback
+    }
+  };
+
+  const copyWechatInvite = async () => {
+    const invite = [
+      `To ${recipient || "最特别的你"}：`,
+      `我为你写了一段专属代码惊喜《${title || templateName}》`,
+      hasPassword ? "已开启专属暗号保护，点开输入我们的暗号即可查看：" : "点开链接就能看到我为你准备的小惊喜：",
+      shareUrl,
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(invite);
+      setCopiedMode("wechat");
+      window.setTimeout(() => setCopiedMode("none"), 2200);
     } catch {
       // fallback
     }
@@ -114,10 +130,31 @@ export function PosterModal({
             onClick={copyLink}
             className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-400"
           >
-            {copied ? <Check size={14} weight="bold" /> : <Copy size={14} />}
-            <span>{copied ? "已复制" : "复制链接"}</span>
+            {copiedMode === "url" ? (
+              <Check size={14} weight="bold" />
+            ) : (
+              <Copy size={14} />
+            )}
+            <span>{copiedMode === "url" ? "已复制" : "复制链接"}</span>
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={copyWechatInvite}
+          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-full border border-rose-400/35 bg-rose-500/12 py-2 text-xs font-medium text-rose-100 transition hover:bg-rose-500/20"
+        >
+          {copiedMode === "wechat" ? (
+            <Check size={14} weight="bold" />
+          ) : (
+            <Copy size={14} />
+          )}
+          <span>
+            {copiedMode === "wechat"
+              ? "已复制微信浪漫邀请文案，快去发给 TA 吧"
+              : "一键复制微信专属邀请话术 + 链接"}
+          </span>
+        </button>
 
         {/* Generated canvas poster preview */}
         <div className="mt-4 overflow-hidden rounded-xl border border-white/10 bg-[#0B0C10]">

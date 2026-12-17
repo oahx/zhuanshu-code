@@ -15,6 +15,7 @@ import { fetchWork, unlockWork } from "../lib/api";
 import { BgmPlayer } from "../lib/audio";
 import { DanmakuLayer } from "../components/DanmakuLayer";
 import { PosterModal } from "../components/PosterModal";
+import { AmbientCanvas } from "../components/AmbientCanvas";
 import { TemplateRenderer } from "../templates/TemplateRenderer";
 
 interface Props {
@@ -235,31 +236,53 @@ export function WorkViewPage({ demoMode = false }: Props) {
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-[#0B0C10]">
-      {/* WeChat-friendly first-tap cover to unlock audio playback */}
+      {/* WeChat-friendly cinematic stardust ripple opening cover */}
       {!entered && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0B0C10]/96 px-6 text-center backdrop-blur-xl">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(244,63,94,0.22),transparent_58%)]" />
-          <div className="relative z-10 w-full max-w-sm rounded-2xl border border-white/12 bg-[#12141B]/90 p-7 shadow-2xl">
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-rose-500/20 text-rose-400 animate-float-gentle">
-              <Gift size={28} weight="fill" />
-            </div>
-            <p className="text-xs font-medium text-rose-300">
+        <div
+          onClick={handleEnterExperience}
+          className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#170A14] via-[#0B0912] to-[#05060A] px-6 text-center select-none"
+        >
+          <AmbientCanvas kind="stardust" density={68} interactive={false} />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(244,63,94,0.28),transparent_58%)]" />
+
+          <div className="relative z-10 flex max-w-sm flex-col items-center">
+            <span className="rounded-full border border-rose-300/30 bg-black/35 px-4 py-1 text-xs font-medium text-rose-100 backdrop-blur-md">
               To {work.config.recipient || "最特别的人"}
-            </p>
-            <h1 className="mt-2 text-2xl font-bold text-white">
+            </span>
+
+            <h1 className="font-serif-editorial mt-5 text-3xl font-bold leading-snug tracking-wide text-white drop-shadow-[0_4px_26px_rgba(244,63,94,0.65)]">
               {work.config.coverPrompt || "为你准备了一份专属代码惊喜"}
             </h1>
-            <p className="mt-2.5 text-xs text-slate-400">
-              建议调大手机音量，轻触下方按钮开启全屏互动与音乐
+
+            <p className="mt-3 text-xs text-rose-100/70">
+              {work.config.sender ? `来自 ${work.config.sender} 的专属心意` : "建议调大音量，开启沉浸式光影与音乐"}
             </p>
-            <button
-              type="button"
-              onClick={handleEnterExperience}
-              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-rose-500 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-rose-500/35 transition hover:bg-rose-400 active:scale-[0.98]"
-            >
-              <Sparkle size={16} weight="fill" />
-              <span>立即拆开专属惊喜</span>
-            </button>
+
+            {/* Pulsing luminous ripple emblem */}
+            <div className="relative mt-10 flex h-28 w-28 items-center justify-center">
+              <span className="animate-ripple-ring pointer-events-none absolute inset-0 rounded-full border border-rose-400/70" />
+              <span
+                style={{ animationDelay: "1.1s" }}
+                className="animate-ripple-ring pointer-events-none absolute inset-0 rounded-full border border-amber-300/50"
+              />
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleEnterExperience();
+                }}
+                className="flex h-24 w-24 flex-col items-center justify-center rounded-full border border-rose-200/60 bg-gradient-to-br from-rose-500 via-pink-600 to-rose-700 text-white shadow-[0_0_48px_rgba(244,63,94,0.65)] transition hover:scale-105 active:scale-95"
+              >
+                <Gift size={28} weight="fill" />
+                <span className="mt-1 text-[11px] font-semibold tracking-wider">
+                  轻触开启
+                </span>
+              </button>
+            </div>
+
+            <p className="mt-8 font-mono-code text-[11px] tracking-widest text-slate-400/80 uppercase">
+              TAP ANYWHERE TO UNLOCK SOUND & LIGHT
+            </p>
           </div>
         </div>
       )}

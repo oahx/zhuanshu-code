@@ -9,6 +9,7 @@ import {
   Play,
 } from "@phosphor-icons/react";
 import type { WorkConfig } from "../../shared/types";
+import { AmbientCanvas } from "../components/AmbientCanvas";
 
 interface Props {
   config: WorkConfig;
@@ -56,10 +57,11 @@ export function CarouselTemplate({ config }: Props) {
     captions[safeIdx] || captions[0] || "每一帧都是值得珍藏的心动瞬间";
 
   return (
-    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#0B0C10] px-5 pb-20 pt-10 select-none">
+    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#180C14] via-[#0F0A10] to-[#07070B] px-5 pb-20 pt-10 select-none">
       {/* Warm cinema bokeh orbs */}
-      <div className="pointer-events-none absolute -left-16 top-16 h-56 w-56 rounded-full bg-rose-500/18 blur-3xl" />
-      <div className="pointer-events-none absolute -right-12 bottom-24 h-56 w-56 rounded-full bg-amber-400/12 blur-3xl" />
+      <AmbientCanvas kind="bokeh" density={32} />
+      <div className="pointer-events-none absolute -left-16 top-16 h-56 w-56 rounded-full bg-rose-500/22 blur-3xl" />
+      <div className="pointer-events-none absolute -right-12 bottom-24 h-56 w-56 rounded-full bg-amber-400/16 blur-3xl" />
 
       <div className="relative z-10 w-full max-w-sm">
         <div className="text-center">

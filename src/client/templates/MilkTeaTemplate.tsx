@@ -8,6 +8,7 @@ import {
   Vibrate,
 } from "@phosphor-icons/react";
 import type { WorkConfig } from "../../shared/types";
+import { AmbientCanvas } from "../components/AmbientCanvas";
 
 interface Props {
   config: WorkConfig;
@@ -34,8 +35,9 @@ export function MilkTeaTemplate({ config }: Props) {
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-y-auto bg-[#0B0C10] px-5 pb-24 pt-12">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(245,158,11,0.2),transparent_58%)]" />
+    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-y-auto bg-gradient-to-b from-[#1C120B] via-[#100B0C] to-[#08070A] px-5 pb-24 pt-12">
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(245,158,11,0.24),transparent_58%)]" />
+      <AmbientCanvas kind="bokeh" density={26} />
 
       <div className="relative z-10 w-full max-w-sm">
         <div className="text-center">
