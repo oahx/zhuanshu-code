@@ -1,6 +1,17 @@
 import { Suspense, lazy } from "react";
 import type { TemplateId, WorkConfig } from "../../shared/types";
 
+const CakeLetterTemplate = lazy(() =>
+  import("./CakeLetterTemplate").then((m) => ({ default: m.CakeLetterTemplate }))
+);
+const HeartPopupsTemplate = lazy(() =>
+  import("./HeartPopupsTemplate").then((m) => ({
+    default: m.HeartPopupsTemplate,
+  }))
+);
+const IceTreeTemplate = lazy(() =>
+  import("./IceTreeTemplate").then((m) => ({ default: m.IceTreeTemplate }))
+);
 const FireworksTemplate = lazy(() =>
   import("./FireworksTemplate").then((m) => ({ default: m.FireworksTemplate }))
 );
@@ -42,19 +53,54 @@ interface Props {
   templateId: TemplateId;
   config: WorkConfig;
   preview?: boolean;
+  onRequestMusicStart?: () => void;
+  replayToken?: number;
 }
 
 function TemplateFallback() {
   return (
-    <div className="flex h-full w-full items-center justify-center bg-[#0B0C10]">
-      <div className="h-10 w-10 animate-pulse rounded-full bg-rose-500/25" />
+    <div className="flex h-full w-full items-center justify-center bg-[#0B1017]">
+      <div className="h-10 w-10 animate-pulse rounded-full bg-rose-400/25" />
     </div>
   );
 }
 
-export function TemplateRenderer({ templateId, config, preview = false }: Props) {
+export function TemplateRenderer({
+  templateId,
+  config,
+  preview = false,
+  onRequestMusicStart,
+  replayToken = 0,
+}: Props) {
   const renderInner = () => {
     switch (templateId) {
+      case "cakeletter":
+        return (
+          <CakeLetterTemplate
+            config={config}
+            preview={preview}
+            onRequestMusicStart={onRequestMusicStart}
+            replayToken={replayToken}
+          />
+        );
+      case "heartpopups":
+        return (
+          <HeartPopupsTemplate
+            config={config}
+            preview={preview}
+            onRequestMusicStart={onRequestMusicStart}
+            replayToken={replayToken}
+          />
+        );
+      case "icetree":
+        return (
+          <IceTreeTemplate
+            config={config}
+            preview={preview}
+            onRequestMusicStart={onRequestMusicStart}
+            replayToken={replayToken}
+          />
+        );
       case "fireworks":
         return <FireworksTemplate config={config} preview={preview} />;
       case "heart3d":
@@ -80,7 +126,14 @@ export function TemplateRenderer({ templateId, config, preview = false }: Props)
       case "carousel":
         return <CarouselTemplate config={config} preview={preview} />;
       default:
-        return <FireworksTemplate config={config} preview={preview} />;
+        return (
+          <CakeLetterTemplate
+            config={config}
+            preview={preview}
+            onRequestMusicStart={onRequestMusicStart}
+            replayToken={replayToken}
+          />
+        );
     }
   };
 

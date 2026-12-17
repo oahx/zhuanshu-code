@@ -40,7 +40,7 @@ export function Navbar() {
             <span className="hidden sm:inline">卡密管理</span>
           </Link>
           <Link
-            to="/create/fireworks"
+            to="/create/cakeletter"
             className="ml-1 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-rose-500 px-4 py-1.5 text-xs font-semibold text-white shadow-md shadow-rose-500/25 transition hover:bg-rose-400 active:scale-[0.98]"
           >
             <Sparkle size={14} weight="fill" />

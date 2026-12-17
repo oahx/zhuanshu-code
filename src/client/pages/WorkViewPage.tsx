@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
+  ArrowCounterClockwise,
   ChatCircleSlash,
   ChatCircleText,
-  Disc,
   Gift,
-  LockSimple,
+  MusicNotes,
+  MusicNotesSimple,
   QrCode,
   Sparkle,
 } from "@phosphor-icons/react";
@@ -21,6 +22,13 @@ import { TemplateRenderer } from "../templates/TemplateRenderer";
 interface Props {
   demoMode?: boolean;
 }
+
+// These flagship scenes open immediately without any blocking cover overlay
+const SELF_STAGING_TEMPLATES = new Set<TemplateId>([
+  "cakeletter",
+  "heartpopups",
+  "icetree",
+]);
 
 export function WorkViewPage({ demoMode = false }: Props) {
   const { id, templateId } = useParams<{ id?: string; templateId?: string }>();
@@ -39,7 +47,7 @@ export function WorkViewPage({ demoMode = false }: Props) {
 
   const [work, setWork] = useState<WorkRecord | null>(() => {
     if (!demoMode) return null;
-    const tpl = getTemplateById(templateId || "fireworks");
+    const tpl = getTemplateById(templateId || "cakeletter");
     if (!tpl) return null;
     return {
       id: `demo-${tpl.id}`,
@@ -54,15 +62,20 @@ export function WorkViewPage({ demoMode = false }: Props) {
     };
   });
 
-  const [entered, setEntered] = useState(false);
+  const [entered, setEntered] = useState(() =>
+    demoMode
+      ? SELF_STAGING_TEMPLATES.has((templateId as TemplateId) || "cakeletter")
+      : false
+  );
   const [musicOn, setMusicOn] = useState(false);
-  const [danmakuOn, setDanmakuOn] = useState(true);
+  const [danmakuOn, setDanmakuOn] = useState(false);
   const [posterOpen, setPosterOpen] = useState(false);
+  const [replayToken, setReplayToken] = useState(0);
 
   // Sync demo mode route switches
   useEffect(() => {
     if (!demoMode) return;
-    const tpl = getTemplateById(templateId || "fireworks");
+    const tpl = getTemplateById(templateId || "cakeletter");
     if (!tpl) {
       setError("模板不存在");
       return;
@@ -78,7 +91,8 @@ export function WorkViewPage({ demoMode = false }: Props) {
       createdAt: Date.now(),
       expiresAt: null,
     });
-    setEntered(false);
+    setEntered(SELF_STAGING_TEMPLATES.has(tpl.id));
+    document.title = tpl.defaultConfig.headline || tpl.shortName;
   }, [demoMode, templateId]);
 
   // Load persisted work from Cloudflare D1/KV
@@ -97,9 +111,11 @@ export function WorkViewPage({ demoMode = false }: Props) {
             title: res.title,
             templateId: res.templateId,
           });
+          document.title = res.title || "专属惊喜";
         } else {
           setWork(res.work);
-          document.title = `${res.work.title} · 专属代码`;
+          setEntered(SELF_STAGING_TEMPLATES.has(res.work.templateId));
+          document.title = res.work.title || "专属代码";
         }
       })
       .catch((err) => {
@@ -108,7 +124,7 @@ export function WorkViewPage({ demoMode = false }: Props) {
       .finally(() => setLoading(false));
   }, [demoMode, id]);
 
-  // Setup Web Audio / R2 audio player
+  // Setup Web Audio / custom audio player
   useEffect(() => {
     const player = new BgmPlayer();
     playerRef.current = player;
@@ -126,6 +142,14 @@ export function WorkViewPage({ demoMode = false }: Props) {
     );
   }, [work]);
 
+  const startMusic = useCallback(() => {
+    if (!playerRef.current || !work) return;
+    if (work.config.bgmPreset !== "none" || work.config.customAudioUrl) {
+      playerRef.current.start();
+      setMusicOn(true);
+    }
+  }, [work]);
+
   const handleUnlockPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lockedMeta || !passInput.trim() || unlocking) return;
@@ -135,7 +159,8 @@ export function WorkViewPage({ demoMode = false }: Props) {
       const res = await unlockWork(lockedMeta.id, passInput.trim());
       setWork(res.work);
       setLockedMeta(null);
-      document.title = `${res.work.title} · 专属代码`;
+      setEntered(SELF_STAGING_TEMPLATES.has(res.work.templateId));
+      document.title = res.work.title || "专属代码";
     } catch (err) {
       setPassError(err instanceof Error ? err.message : "暗号不正确");
     } finally {
@@ -145,12 +170,7 @@ export function WorkViewPage({ demoMode = false }: Props) {
 
   const handleEnterExperience = () => {
     setEntered(true);
-    if (playerRef.current && work) {
-      if (work.config.bgmPreset !== "none" || work.config.customAudioUrl) {
-        playerRef.current.start();
-        setMusicOn(true);
-      }
-    }
+    startMusic();
   };
 
   const handleToggleMusic = () => {
@@ -159,12 +179,19 @@ export function WorkViewPage({ demoMode = false }: Props) {
     setMusicOn(next);
   };
 
+  const handleReplay = () => {
+    setReplayToken((n) => n + 1);
+    if (work && !SELF_STAGING_TEMPLATES.has(work.templateId)) {
+      setEntered(false);
+    }
+  };
+
   if (loading) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#0B0C10] px-6 text-center">
-        <div className="h-12 w-12 animate-pulse rounded-full bg-rose-500/20" />
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#0B1017] px-6 text-center">
+        <div className="h-10 w-10 animate-pulse rounded-full bg-rose-400/25" />
         <p className="mt-4 font-mono-code text-xs text-slate-400">
-          正在解码你的专属惊喜...
+          正在点亮你的专属惊喜...
         </p>
       </div>
     );
@@ -172,7 +199,7 @@ export function WorkViewPage({ demoMode = false }: Props) {
 
   if (error) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#0B0C10] px-6 text-center">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#0B1017] px-6 text-center">
         <h1 className="text-xl font-bold text-white">{error}</h1>
         <p className="mt-2 text-xs text-slate-400">
           链接可能已失效，你也可以立即免费制作一份新的专属代码
@@ -187,43 +214,56 @@ export function WorkViewPage({ demoMode = false }: Props) {
     );
   }
 
+  // Royal-Blue Floating-Squares Password Gate (inspired by 生日小惊喜)
   if (lockedMeta) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#0B0C10] px-5">
-        <div className="w-full max-w-sm rounded-2xl border border-white/12 bg-[#12141B] p-6 text-center shadow-2xl">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/15 text-rose-400">
-            <LockSimple size={24} weight="fill" />
-          </div>
-          <p className="font-mono-code text-[11px] text-rose-300">
-            ENCRYPTED GIFT · 私密访问
-          </p>
-          <h1 className="mt-2 text-xl font-bold text-white">
-            {lockedMeta.title}
-          </h1>
-          <p className="mt-2 text-xs text-slate-400">
-            创作者为这份专属代码设置了私密暗号，输入后即可查看
-          </p>
+      <div
+        style={{
+          background:
+            "linear-gradient(160deg, #2B67F6 0%, #3F7BFF 50%, #558BFF 100%)",
+        }}
+        className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden px-6 text-center"
+      >
+        {/* Decorative floating translucent geometric squares */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="animate-float-gentle absolute left-[10%] top-[14%] h-14 w-14 rotate-12 rounded-xl bg-white/12" />
+          <div className="animate-float-gentle absolute right-[12%] top-[18%] h-24 w-24 -rotate-12 rounded-2xl bg-white/10" />
+          <div className="animate-float-gentle absolute left-[18%] bottom-[16%] h-20 w-20 rotate-45 rounded-2xl bg-white/10" />
+          <div className="animate-float-gentle absolute right-[16%] bottom-[22%] h-12 w-12 rotate-12 rounded-lg bg-white/14" />
+        </div>
 
-          <form onSubmit={handleUnlockPassword} className="mt-5 space-y-3">
+        <div className="relative z-10 w-full max-w-xs">
+          <h1 className="text-3xl font-medium tracking-wide text-white drop-shadow-sm">
+            {lockedMeta.title || "生日快乐"}
+          </h1>
+
+          <form onSubmit={handleUnlockPassword} className="mt-7 space-y-3">
+            <div className="w-full rounded-lg border border-white/30 bg-white/18 px-4 py-3 text-sm font-medium text-white/95 backdrop-blur-sm">
+              专属暗号解锁
+            </div>
             <input
               type="password"
               value={passInput}
               onChange={(e) => setPassInput(e.target.value)}
-              placeholder="请输入专属暗号"
+              placeholder="输入暗号密码"
               autoFocus
-              className="w-full rounded-[10px] border border-white/12 bg-[#0B0C10] px-4 py-3 text-center text-sm tracking-widest text-white placeholder:tracking-normal placeholder:text-slate-500 focus:border-rose-400 focus:outline-none"
+              className="w-full rounded-lg border border-white/35 bg-white/18 px-4 py-3 text-center text-sm tracking-widest text-white placeholder:tracking-normal placeholder:text-white/75 backdrop-blur-sm focus:border-white focus:outline-none"
             />
             {passError && (
-              <p className="text-xs text-rose-400">{passError}</p>
+              <p className="text-xs font-medium text-amber-200">{passError}</p>
             )}
             <button
               type="submit"
               disabled={unlocking || !passInput.trim()}
-              className="w-full rounded-full bg-rose-500 py-3 text-sm font-semibold text-white shadow-lg shadow-rose-500/25 transition hover:bg-rose-400 disabled:opacity-50"
+              className="w-full rounded-lg bg-white py-3 text-sm font-semibold text-[#2B67F6] shadow-lg transition hover:bg-blue-50 active:scale-[0.98] disabled:opacity-60"
             >
-              {unlocking ? "正在解锁..." : "输入暗号 · 开启惊喜"}
+              {unlocking ? "正在进入..." : "进入"}
             </button>
           </form>
+
+          <p className="mt-4 text-xs text-white/75">
+            输入创作者设定的专属暗号，开启隐藏惊喜
+          </p>
         </div>
       </div>
     );
@@ -233,10 +273,14 @@ export function WorkViewPage({ demoMode = false }: Props) {
 
   const tplMeta = getTemplateById(work.templateId);
   const shareUrl = window.location.href;
+  const isLightScene = work.templateId === "heartpopups";
+  const discClass = isLightScene
+    ? "border-[#e18aa6]/35 bg-white/65 text-[#9d2d52] hover:bg-white/90"
+    : "border-[#adbac6]/25 bg-[#192430]/78 text-[#c9c0ac] hover:bg-[#223041] hover:text-white";
 
   return (
-    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#0B0C10]">
-      {/* WeChat-friendly cinematic stardust ripple opening cover */}
+    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#0B1017]">
+      {/* Opening Cover only for templates that don't self-stage */}
       {!entered && (
         <div
           onClick={handleEnterExperience}
@@ -254,17 +298,8 @@ export function WorkViewPage({ demoMode = false }: Props) {
               {work.config.coverPrompt || "为你准备了一份专属代码惊喜"}
             </h1>
 
-            <p className="mt-3 text-xs text-rose-100/70">
-              {work.config.sender ? `来自 ${work.config.sender} 的专属心意` : "建议调大音量，开启沉浸式光影与音乐"}
-            </p>
-
-            {/* Pulsing luminous ripple emblem */}
             <div className="relative mt-10 flex h-28 w-28 items-center justify-center">
               <span className="animate-ripple-ring pointer-events-none absolute inset-0 rounded-full border border-rose-400/70" />
-              <span
-                style={{ animationDelay: "1.1s" }}
-                className="animate-ripple-ring pointer-events-none absolute inset-0 rounded-full border border-amber-300/50"
-              />
               <button
                 type="button"
                 onClick={(e) => {
@@ -279,37 +314,61 @@ export function WorkViewPage({ demoMode = false }: Props) {
                 </span>
               </button>
             </div>
-
-            <p className="mt-8 font-mono-code text-[11px] tracking-widest text-slate-400/80 uppercase">
-              TAP ANYWHERE TO UNLOCK SOUND & LIGHT
-            </p>
           </div>
         </div>
       )}
 
-      {/* Main Template Canvas / Interactive Scene */}
+      {/* Main Template Scene */}
       {entered && (
         <TemplateRenderer
           templateId={work.templateId}
           config={work.config}
+          onRequestMusicStart={startMusic}
+          replayToken={replayToken}
         />
       )}
 
-      {/* Top-Right Controls: Vinyl Music + Poster + Danmaku Toggle */}
+      {/* Minimalist Top-Right Circular Control Discs (matches zhufu3d restraint) */}
       {entered && (
-        <div className="fixed right-4 top-4 z-40 flex items-center gap-2">
+        <div className="fixed right-3.5 top-3.5 z-40 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleReplay}
+            className={`flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition ${discClass}`}
+            aria-label="从头再看一次"
+            title="从头再看一次"
+          >
+            <ArrowCounterClockwise size={16} />
+          </button>
+
+          {(work.config.bgmPreset !== "none" || work.config.customAudioUrl) && (
+            <button
+              type="button"
+              onClick={handleToggleMusic}
+              className={`flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition ${discClass}`}
+              aria-label={musicOn ? "关闭声音" : "开启声音"}
+              title={musicOn ? "关闭声音" : "开启声音"}
+            >
+              {musicOn ? (
+                <MusicNotes size={16} weight="fill" />
+              ) : (
+                <MusicNotesSimple size={16} className="opacity-55" />
+              )}
+            </button>
+          )}
+
           {!demoMode && (
             <button
               type="button"
               onClick={() => setDanmakuOn((v) => !v)}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/55 text-slate-200 backdrop-blur-md transition hover:bg-black/80"
+              className={`flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition ${discClass}`}
               aria-label="开关弹幕"
-              title={danmakuOn ? "隐藏弹幕" : "显示弹幕"}
+              title={danmakuOn ? "关闭弹幕" : "开启弹幕"}
             >
               {danmakuOn ? (
-                <ChatCircleText size={17} />
+                <ChatCircleText size={16} />
               ) : (
-                <ChatCircleSlash size={17} className="text-slate-500" />
+                <ChatCircleSlash size={16} className="opacity-60" />
               )}
             </button>
           )}
@@ -317,48 +376,28 @@ export function WorkViewPage({ demoMode = false }: Props) {
           <button
             type="button"
             onClick={() => setPosterOpen(true)}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/55 text-slate-200 backdrop-blur-md transition hover:bg-black/80"
-            aria-label="分享二维码海报"
-            title="生成分享海报"
+            className={`flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition ${discClass}`}
+            aria-label="分享海报"
+            title="分享二维码海报"
           >
-            <QrCode size={17} />
+            <QrCode size={16} />
           </button>
-
-          {(work.config.bgmPreset !== "none" || work.config.customAudioUrl) && (
-            <button
-              type="button"
-              onClick={handleToggleMusic}
-              className={`flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition ${
-                musicOn
-                  ? "border-rose-400/50 bg-rose-500/25 text-rose-200"
-                  : "border-white/15 bg-black/55 text-slate-400"
-              }`}
-              aria-label="开关背景音乐"
-              title={musicOn ? "暂停音乐" : "播放音乐"}
-            >
-              <Disc
-                size={19}
-                weight="fill"
-                className={musicOn ? "animate-vinyl" : ""}
-              />
-            </button>
-          )}
         </div>
       )}
 
-      {/* Live Danmaku Overlay & Composer (persisted works only) */}
-      {entered && !demoMode && (
-        <DanmakuLayer workId={work.id} enabled={danmakuOn} />
+      {/* Danmaku only appears when toggled on so the scene stays clean by default */}
+      {entered && !demoMode && danmakuOn && (
+        <DanmakuLayer workId={work.id} enabled />
       )}
 
-      {/* Viral Bottom-Right "一键同款" CTA */}
+      {/* Subtle Bottom-Right Viral "做同款" Pill */}
       {entered && !work.hideWatermark && (
         <Link
           to={`/create/${work.templateId}`}
-          className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 rounded-full border border-rose-400/40 bg-rose-500/90 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-rose-500/30 backdrop-blur-md transition hover:bg-rose-400 active:scale-[0.98]"
+          className={`fixed bottom-3.5 right-3.5 z-40 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[11px] font-medium backdrop-blur-md transition active:scale-[0.97] ${discClass}`}
         >
-          <Sparkle size={14} weight="fill" />
-          <span>我也要做同款</span>
+          <Sparkle size={12} weight="fill" />
+          <span>做同款</span>
         </Link>
       )}
 

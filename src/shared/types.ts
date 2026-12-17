@@ -1,4 +1,7 @@
 export type TemplateId =
+  | "cakeletter"
+  | "heartpopups"
+  | "icetree"
   | "fireworks"
   | "heart3d"
   | "popups"

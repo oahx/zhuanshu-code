@@ -14,12 +14,14 @@
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.7",
+    "@types/three": "^0.187.0",
     "hono": "^4.7.4",
     "motion": "^12.4.7",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.3.0"
+    "react-router-dom": "^7.3.0",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.0.0",

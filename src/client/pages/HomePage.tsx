@@ -24,15 +24,15 @@ const CATEGORIES: { value: TemplateCategory; label: string }[] = [
 ];
 
 const HERO_DEMOS: { id: TemplateId; label: string }[] = [
-  { id: "heart3d", label: "3D 爱心" },
-  { id: "cake3d", label: "3D 蛋糕" },
-  { id: "fireworks", label: "烟花计时" },
-  { id: "countdown", label: "星空倒计时" },
+  { id: "cakeletter", label: "3D 烟花蛋糕" },
+  { id: "heartpopups", label: "爱心弹窗墙" },
+  { id: "icetree", label: "冰蓝星光树" },
+  { id: "heart3d", label: "3D 粒子爱心" },
 ];
 
 export function HomePage() {
   const [category, setCategory] = useState<TemplateCategory>("all");
-  const [heroDemo, setHeroDemo] = useState<TemplateId>("heart3d");
+  const [heroDemo, setHeroDemo] = useState<TemplateId>("cakeletter");
 
   const activeHeroTemplate =
     TEMPLATES.find((t) => t.id === heroDemo) || TEMPLATES[0];
@@ -67,23 +67,23 @@ export function HomePage() {
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-300">
-              零编程门槛，内置 12 款全场景爆款模板——3D 粒子爱心与蛋糕、烟花计时、第一杯奶茶、星空倒计时、文字雨与刮刮乐信封，一键生成短链与高清二维码海报。
+              零编程门槛，内置 15 款高颜值 3D 与粒子互动模板——真 Three.js 烟花生日蛋糕、粉黄梦幻爱心弹窗墙、冰蓝星光圣诞树与 3D 粒子爱心，一键生成专属短链与海报。
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
-                to="/create/fireworks"
+                to="/create/cakeletter"
                 className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-rose-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-rose-500/30 transition hover:bg-rose-400 active:scale-[0.98]"
               >
                 <span>开始免费制作</span>
                 <ArrowRight size={16} weight="bold" />
               </Link>
               <Link
-                to="/demo/heart3d"
+                to="/demo/cakeletter"
                 className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-6 py-3 text-sm font-medium text-slate-100 transition hover:bg-white/10 active:scale-[0.98]"
               >
                 <Eye size={16} />
-                <span>全屏体验示例</span>
+                <span>全屏体验 3D 蛋糕</span>
               </Link>
             </div>
           </div>

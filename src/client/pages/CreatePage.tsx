@@ -26,7 +26,7 @@ export function CreatePage() {
   const { templateId: paramId } = useParams<{ templateId?: string }>();
   const navigate = useNavigate();
 
-  const template = getTemplateById(paramId || "fireworks") || TEMPLATES[0];
+  const template = getTemplateById(paramId || "cakeletter") || TEMPLATES[0];
 
   const [config, setConfig] = useState<WorkConfig>(() => ({
     ...template.defaultConfig,
