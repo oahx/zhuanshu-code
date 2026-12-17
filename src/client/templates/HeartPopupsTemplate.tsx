@@ -59,7 +59,7 @@ export function HeartPopupsTemplate({
 
     for (let i = 0; i < totalCards; i++) {
       const t = (i / totalCards) * Math.PI * 2;
-      const layerScale = i % 2 === 0 ? 1.0 : 0.87;
+      const layerScale = i % 2 === 0 ? 1.04 : 0.92;
       const hx = 16 * Math.pow(Math.sin(t), 3) * layerScale;
       const hy =
         -(
@@ -69,9 +69,9 @@ export function HeartPopupsTemplate({
           Math.cos(4 * t)
         ) * layerScale;
 
-      // Map parametric heart coordinates (-16..16, -17..14) cleanly into viewport %
-      const leftPct = 50 + hx * (preview ? 2.15 : 2.25);
-      const topPct = 49 + hy * (preview ? 1.85 : 1.75);
+      // Map parametric heart coordinates cleanly with breathing room around center title
+      const leftPct = 50 + hx * (preview ? 2.2 : 2.32);
+      const topPct = 50 + hy * (preview ? 1.88 : 1.82);
 
       arr.push({
         id: i,
@@ -97,7 +97,7 @@ export function HeartPopupsTemplate({
       n += 1;
       setRevealedCount(n);
       if (n >= totalCards) window.clearInterval(id);
-    }, 55);
+    }, 32);
     return () => window.clearInterval(id);
   }, [totalCards, preview, replayToken]);
 

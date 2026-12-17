@@ -261,8 +261,12 @@ export function CakeLetterTemplate({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 100);
-    camera.position.set(0, 3.1, 7.6);
-    camera.lookAt(0, 0.45, 0);
+    const updateCameraPos = () => {
+      const portrait = h > w;
+      camera.position.set(0, 3.25, portrait ? 10.6 : 9.1);
+      camera.lookAt(0, 0.1, 0);
+    };
+    updateCameraPos();
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -295,9 +299,9 @@ export function CakeLetterTemplate({
     candleLight.position.set(0, 1.85, 0);
     scene.add(candleLight);
 
-    // Master cake turntable positioned neatly in lower half
+    // Master cake turntable positioned neatly in lower half leaving generous sky for letter & fireworks
     const cakeRoot = new THREE.Group();
-    cakeRoot.position.set(0, -1.05, 0);
+    cakeRoot.position.set(0, -1.62, 0);
     scene.add(cakeRoot);
 
     // White porcelain plate
@@ -455,6 +459,7 @@ export function CakeLetterTemplate({
       h = host.clientHeight || 760;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      updateCameraPos();
       renderer.setSize(w, h);
     };
     const ro = new ResizeObserver(resize);
@@ -522,14 +527,14 @@ export function CakeLetterTemplate({
       "#FFFBEB",
     ];
     const plume: PlumeParticle[] = Array.from(
-      { length: preview ? 48 : 88 },
+      { length: preview ? 60 : 120 },
       () => ({
         t: Math.random(),
-        speed: 0.0045 + Math.random() * 0.0055,
-        offsetY: (Math.random() - 0.5) * 42,
-        size: 2.2 + Math.random() * 7.2,
+        speed: 0.0055 + Math.random() * 0.006,
+        offsetY: (Math.random() - 0.5) * 46,
+        size: 3.0 + Math.random() * 8.5,
         color: plumeColors[Math.floor(Math.random() * plumeColors.length)],
-        isStar: Math.random() < 0.35,
+        isStar: Math.random() < 0.38,
         wobble: Math.random() * Math.PI * 2,
       })
     );
@@ -537,36 +542,38 @@ export function CakeLetterTemplate({
     const rockets: FwRocket[] = [];
     const streaks: FwStreak[] = [];
     const fwPalettes = [
-      ["#FF4D79", "#FDA4AF", "#FDE047", "#FFF1F2"],
+      ["#FF3366", "#FF8FAB", "#FDE047", "#FFF1F2"],
       ["#FBBF24", "#FB923C", "#FEF08A", "#FFFFFF"],
-      ["#38BDF8", "#F472B6", "#A7F3D0", "#FFF1F2"],
+      ["#38BDF8", "#F472B6", "#6EE7B7", "#FFF1F2"],
       ["#FB7185", "#C084FC", "#FDE68A", "#FFFFFF"],
     ];
 
     const explode = (x: number, y: number, palette: string[]) => {
-      const rays = preview ? 42 : 76;
+      const rays = preview ? 54 : 108;
       for (let i = 0; i < rays; i++) {
-        const angle = (Math.PI * 2 * i) / rays + (Math.random() - 0.5) * 0.09;
-        const speed = 2.0 + Math.random() * 4.8;
+        const angle = (Math.PI * 2 * i) / rays + (Math.random() - 0.5) * 0.08;
+        const speed = 2.4 + Math.random() * 6.2;
         streaks.push({
           x,
           y,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           alpha: 1,
-          decay: 0.013 + Math.random() * 0.01,
+          decay: 0.011 + Math.random() * 0.009,
           color: palette[i % palette.length],
-          len: 6,
+          len: 9,
           history: [],
         });
       }
     };
 
     const launchRocket = (tx?: number, ty?: number) => {
-      const targetX = tx ?? w * (0.18 + Math.random() * 0.64);
-      const targetY = ty ?? h * (0.16 + Math.random() * 0.24);
+      // Favor left/right sky wings so fireworks shine vividly beside the top letter
+      const side = Math.random() < 0.5 ? 0.2 + Math.random() * 0.2 : 0.62 + Math.random() * 0.22;
+      const targetX = tx ?? w * side;
+      const targetY = ty ?? h * (0.18 + Math.random() * 0.26);
       const startX = w * 0.5 + (Math.random() - 0.5) * w * 0.25;
-      const steps = 25;
+      const steps = 22;
       rockets.push({
         x: startX,
         y: h * 0.96,
@@ -578,9 +585,9 @@ export function CakeLetterTemplate({
     };
 
     burstNowRef.current = () => {
-      launchRocket(w * 0.34, h * 0.28);
-      window.setTimeout(() => launchRocket(w * 0.68, h * 0.23), 380);
-      window.setTimeout(() => launchRocket(w * 0.46, h * 0.2), 900);
+      launchRocket(w * 0.26, h * 0.30);
+      window.setTimeout(() => launchRocket(w * 0.74, h * 0.26), 280);
+      window.setTimeout(() => launchRocket(w * 0.34, h * 0.22), 680);
     };
 
     let tick = 0;
@@ -606,12 +613,12 @@ export function CakeLetterTemplate({
       ctx.fill();
 
       // Flowing translucent curved silk ribbons sweeping up-right from flame
-      const spanX = Math.min(w * 0.46, 220);
-      const spanY = Math.min(h * 0.22, 165);
+      const spanX = Math.min(w * 0.44, 240);
+      const spanY = Math.min(h * 0.20, 155);
       const ribbonDefs = [
-        { color: "rgba(251, 191, 36, 0.32)", dy: 0, amp: 14, width: 10 },
-        { color: "rgba(56, 189, 248, 0.26)", dy: -12, amp: 18, width: 7 },
-        { color: "rgba(244, 114, 182, 0.26)", dy: 10, amp: 12, width: 6 },
+        { color: "rgba(251, 191, 36, 0.52)", dy: 0, amp: 14, width: 12 },
+        { color: "rgba(56, 189, 248, 0.42)", dy: -12, amp: 18, width: 8 },
+        { color: "rgba(244, 114, 182, 0.42)", dy: 10, amp: 12, width: 7 },
       ];
       for (let rIdx = 0; rIdx < ribbonDefs.length; rIdx++) {
         const rb = ribbonDefs[rIdx];
@@ -662,7 +669,7 @@ export function CakeLetterTemplate({
       ctx.globalAlpha = 1;
 
       // Launch periodic fireworks once started
-      if (startedRef.current && tick % (preview ? 64 : 44) === 0) {
+      if (startedRef.current && tick % (preview ? 50 : 32) === 0) {
         launchRocket();
       }
 
@@ -706,7 +713,7 @@ export function CakeLetterTemplate({
         if (st.history.length > 1) {
           ctx.globalAlpha = st.alpha;
           ctx.strokeStyle = st.color;
-          ctx.lineWidth = 2.1;
+          ctx.lineWidth = 2.6;
           ctx.lineCap = "round";
           ctx.beginPath();
           ctx.moveTo(st.history[0][0], st.history[0][1]);
@@ -714,6 +721,10 @@ export function CakeLetterTemplate({
             ctx.lineTo(st.history[k][0], st.history[k][1]);
           }
           ctx.stroke();
+          ctx.fillStyle = "#FFFFFF";
+          ctx.beginPath();
+          ctx.arc(st.x, st.y, 1.6, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
 
