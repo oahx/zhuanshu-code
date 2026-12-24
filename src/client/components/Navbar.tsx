@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
-import { Sparkle, StarFour } from "@phosphor-icons/react";
+import { LockSimple, Sparkle, StarFour } from "@phosphor-icons/react";
+import { clearStoredStudioKey } from "../lib/api";
 
 export function Navbar() {
   const { pathname } = useLocation();
@@ -47,6 +48,15 @@ export function Navbar() {
             <Sparkle size={13} weight="fill" />
             <span>定制礼物</span>
           </Link>
+          <button
+            type="button"
+            onClick={clearStoredStudioKey}
+            title="锁定工坊"
+            aria-label="锁定工坊"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-400 transition hover:border-[#e8c987]/40 hover:text-[#f3d99d]"
+          >
+            <LockSimple size={14} />
+          </button>
         </nav>
       </div>
     </header>

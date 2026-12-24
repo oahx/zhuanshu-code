@@ -309,9 +309,53 @@ function createCandyCaneTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+const GIFT_SURPRISES = [
+  "🎁 拆出：今冬好运暴击 ✨",
+  "🎁 拆出：烦恼自动清零护身符",
+  "🎁 拆出：天天开心兑换券 ×1",
+  "🎁 拆出：所有心愿都能悄悄实现",
+  "🎁 拆出：冬夜里的一杯暖心热巧",
+  "🎁 拆出：一整年的平安与偏爱",
+];
+
+function playGiftPopSound() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!crunchAudioCtx) {
+      crunchAudioCtx = new AudioCtx();
+    }
+    const ctx = crunchAudioCtx;
+    if (ctx.state === "suspended") void ctx.resume();
+    const now = ctx.currentTime;
+    const notes = [659.25, 880.0, 1318.5];
+    notes.forEach((f, idx) => {
+      const t = now + idx * 0.055;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.09, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.4);
+    });
+  } catch {
+    // ignore audio restrictions
+  }
+}
+
 interface LuxuryDecorationsHandle {
   group: THREE.Group;
-  update: (elapsed: number) => void;
+  giftHitMeshes: THREE.Mesh[];
+  popGift: (index: number) => THREE.Vector3 | null;
+  update: (elapsed: number, dt: number) => void;
   dispose: () => void;
 }
 
@@ -566,12 +610,22 @@ function createLuxuryDecorations(
   const bowLoopGeo = new THREE.TorusGeometry(0.11, 0.028, 8, 20);
   disposables.push(bowLoopGeo);
 
-  for (const g of giftSpecs) {
+  const giftHitMeshes: THREE.Mesh[] = [];
+  const giftHandles: {
+    group: THREE.Group;
+    lidGroup: THREE.Group;
+    baseY: number;
+    bounce: number;
+    opened: boolean;
+  }[] = [];
+
+  giftSpecs.forEach((g, idx) => {
     const giftGroup = new THREE.Group();
     const bodyGeo = new THREE.BoxGeometry(g.w, g.h, g.d);
     const lidGeo = new THREE.BoxGeometry(g.w + 0.05, 0.11, g.d + 0.05);
     const rib1Geo = new THREE.BoxGeometry(g.w + 0.065, g.h + 0.03, 0.095);
     const rib2Geo = new THREE.BoxGeometry(0.095, g.h + 0.03, g.d + 0.065);
+    const hitGeo = new THREE.BoxGeometry(g.w + 0.22, g.h + 0.36, g.d + 0.22);
     const bodyMat = new THREE.MeshStandardMaterial({
       color: g.boxCol,
       emissive: g.boxCol,
@@ -586,33 +640,74 @@ function createLuxuryDecorations(
       roughness: 0.22,
       metalness: 0.72,
     });
-    disposables.push(bodyGeo, lidGeo, rib1Geo, rib2Geo, bodyMat, ribMat);
+    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+    disposables.push(bodyGeo, lidGeo, rib1Geo, rib2Geo, hitGeo, bodyMat, ribMat, hitMat);
 
     const body = new THREE.Mesh(bodyGeo, bodyMat);
-    const lid = new THREE.Mesh(lidGeo, bodyMat);
-    lid.position.y = g.h * 0.5 - 0.02;
     const rib1 = new THREE.Mesh(rib1Geo, ribMat);
     const rib2 = new THREE.Mesh(rib2Geo, ribMat);
 
+    // Separate lid group so clicking pops the lid joyfully open!
+    const lidGroup = new THREE.Group();
+    const lid = new THREE.Mesh(lidGeo, bodyMat);
     const bow1 = new THREE.Mesh(bowLoopGeo, ribMat);
-    bow1.position.set(-0.08, g.h * 0.5 + 0.1, 0);
+    bow1.position.set(-0.08, 0.12, 0);
     bow1.rotation.set(0.3, 0.25, 0.45);
     const bow2 = new THREE.Mesh(bowLoopGeo, ribMat);
-    bow2.position.set(0.08, g.h * 0.5 + 0.1, 0);
+    bow2.position.set(0.08, 0.12, 0);
     bow2.rotation.set(0.3, -0.25, -0.45);
+    lidGroup.add(lid, bow1, bow2);
+    lidGroup.position.y = g.h * 0.5 - 0.02;
 
-    giftGroup.add(body, lid, rib1, rib2, bow1, bow2);
-    giftGroup.position.set(g.x, treeBottom + g.h * 0.5 - 0.16, g.z);
+    const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+    hitMesh.userData.giftIndex = idx;
+    giftHitMeshes.push(hitMesh);
+
+    giftGroup.add(body, rib1, rib2, lidGroup, hitMesh);
+    const baseY = treeBottom + g.h * 0.5 - 0.16;
+    giftGroup.position.set(g.x, baseY, g.z);
     giftGroup.rotation.y = g.rotY;
     group.add(giftGroup);
-  }
 
-  const update = (elapsed: number) => {
+    giftHandles.push({
+      group: giftGroup,
+      lidGroup,
+      baseY,
+      bounce: 0,
+      opened: false,
+    });
+  });
+
+  const popGift = (index: number): THREE.Vector3 | null => {
+    const gh = giftHandles[index];
+    if (!gh) return null;
+    gh.bounce = 1.0;
+    gh.opened = !gh.opened;
+    const pos = new THREE.Vector3();
+    gh.group.getWorldPosition(pos);
+    pos.y += 0.35;
+    return pos;
+  };
+
+  const update = (elapsed: number, dt: number) => {
     for (const b of swayingBells) {
       b.mesh.rotation.z = b.baseRotZ + Math.sin(elapsed * 1.9 + b.phase) * 0.09;
     }
     for (const s of spinningStars) {
       s.mesh.rotation.y = elapsed * 1.15 + s.phase;
+    }
+    for (const gh of giftHandles) {
+      gh.bounce = Math.max(0, gh.bounce - dt * 2.8);
+      const hop = Math.sin(gh.bounce * Math.PI) * 0.24;
+      gh.group.position.y = gh.baseY + hop;
+      const targetLidTilt = gh.opened ? -0.42 : 0;
+      const targetLidY =
+        (gh.group.children[0] as THREE.Mesh).geometry.boundingBox
+          ? 0.32
+          : gh.lidGroup.position.y;
+      void targetLidY;
+      gh.lidGroup.rotation.x += (targetLidTilt - gh.lidGroup.rotation.x) * Math.min(1, dt * 10);
+      gh.lidGroup.rotation.z += ((gh.opened ? 0.18 : 0) - gh.lidGroup.rotation.z) * Math.min(1, dt * 10);
     }
   };
 
@@ -620,7 +715,7 @@ function createLuxuryDecorations(
     disposables.forEach((d) => d.dispose());
   };
 
-  return { group, update, dispose };
+  return { group, giftHitMeshes, popGift, update, dispose };
 }
 
 function createStarTopperMesh(hexColor: number): THREE.Group {
@@ -1064,7 +1159,8 @@ export function ChristmasEveTemplate({
   const [lit, setLit] = useState(preview);
   const [letterOpen, setLetterOpen] = useState(false);
   const [biteStage, setBiteStage] = useState(0);
-  const [toasts, setToasts] = useState<BiteToast[]>([]);
+  const [activeToast, setActiveToast] = useState<BiteToast | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const biteStageRef = useRef(0);
   const biteActionRef = useRef<
@@ -1090,7 +1186,7 @@ export function ChristmasEveTemplate({
       setLetterOpen(false);
       setBiteStage(0);
       biteStageRef.current = 0;
-      setToasts([]);
+      setActiveToast(null);
       igniteWaveRef.current = { progress: 0, target: 0 };
     }
   }, [replayToken, preview]);
@@ -1559,18 +1655,18 @@ export function ChristmasEveTemplate({
 
     const pushToast = (text: string, xPct: number, yPct: number) => {
       const id = Date.now() + Math.random();
-      setToasts((prev) => [
-        ...prev.slice(-3),
-        {
-          id,
-          text,
-          xPct: Math.max(18, Math.min(82, xPct)),
-          yPct: Math.max(18, Math.min(76, yPct)),
-        },
-      ]);
-      window.setTimeout(() => {
-        setToasts((prev) => prev.filter((item) => item.id !== id));
-      }, 1750);
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      setActiveToast({
+        id,
+        text,
+        xPct: Math.max(22, Math.min(78, xPct)),
+        yPct: Math.max(20, Math.min(68, yPct)),
+      });
+      toastTimerRef.current = window.setTimeout(() => {
+        setActiveToast((curr) => (curr && curr.id === id ? null : curr));
+      }, 2100);
     };
 
     const performAppleBite = (
@@ -1671,18 +1767,17 @@ export function ChristmasEveTemplate({
     };
     const onPointerMove = (e: PointerEvent) => {
       if (!drag.down) {
-        // Show pointer cursor when hovering over an interactive 3D Peace Apple
+        // Show pointer cursor when hovering over an interactive 3D Peace Apple or Gift Box
         const rect = renderer.domElement.getBoundingClientRect();
         const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
-        const hoveringApple =
-          biteStageRef.current < 4 &&
-          raycaster.intersectObjects(
-            [peaceAppleMain.hitMesh, peaceAppleMini.hitMesh],
-            false
-          ).length > 0;
-        renderer.domElement.style.cursor = hoveringApple ? "pointer" : "grab";
+        const interactables: THREE.Object3D[] = [...luxuryDecor.giftHitMeshes];
+        if (biteStageRef.current < 4) {
+          interactables.push(peaceAppleMain.hitMesh, peaceAppleMini.hitMesh);
+        }
+        const hovering = raycaster.intersectObjects(interactables, false).length > 0;
+        renderer.domElement.style.cursor = hovering ? "pointer" : "grab";
         return;
       }
       const dx = e.clientX - drag.lastX;
@@ -1706,7 +1801,7 @@ export function ChristmasEveTemplate({
         const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
 
-        const hits =
+        const appleHits =
           biteStageRef.current < 4
             ? raycaster.intersectObjects(
                 [peaceAppleMain.hitMesh, peaceAppleMini.hitMesh],
@@ -1714,11 +1809,31 @@ export function ChristmasEveTemplate({
               )
             : [];
 
-        if (hits.length > 0) {
-          const hitMini = hits[0].object === peaceAppleMini.hitMesh;
+        if (appleHits.length > 0) {
+          const hitMini = appleHits[0].object === peaceAppleMini.hitMesh;
           performAppleBite(hitMini ? "mini" : "main", e.clientX, e.clientY);
         } else {
-          triggerBurstRef.current?.(ndcX, ndcY);
+          const giftHits = raycaster.intersectObjects(
+            luxuryDecor.giftHitMeshes,
+            false
+          );
+          if (giftHits.length > 0) {
+            const giftIdx = Number(giftHits[0].object.userData.giftIndex ?? 0);
+            const burstOrigin = luxuryDecor.popGift(giftIdx);
+            if (burstOrigin) {
+              spawnBurst(burstOrigin, 70, ornamentCols);
+            }
+            playGiftPopSound();
+            const xPct = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+            const yPct = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100 - 8;
+            pushToast(
+              GIFT_SURPRISES[giftIdx % GIFT_SURPRISES.length],
+              xPct,
+              yPct
+            );
+          } else {
+            triggerBurstRef.current?.(ndcX, ndcY);
+          }
         }
       }
       drag.down = false;
@@ -1771,8 +1886,16 @@ export function ChristmasEveTemplate({
       snowUniforms.uSpeedBoost.value = 0.72 + iw.progress * 0.42;
 
       if (bloomPass) {
-        bloomPass.strength = theme.bloomStrength * (0.76 + iw.progress * 0.3);
+        bloomPass.strength = theme.bloomStrength * (0.45 + iw.progress * 0.6);
       }
+
+      // Dramatic pre-ignite moonlight vs. full holiday illumination contrast
+      const lightDim = 0.2 + 0.8 * iw.progress;
+      appleAmb.intensity = 0.95 * lightDim;
+      keyDir.intensity = 1.55 * lightDim;
+      rimDir.intensity = 0.72 * (0.35 + 0.65 * iw.progress);
+      appleKey.intensity = 4.4 * lightDim;
+      appleRim.intensity = 2.5 * lightDim;
 
       if (!drag.down) {
         drag.velY = drag.velY * 0.94 + 0.0026 * 0.06;
@@ -1783,14 +1906,14 @@ export function ChristmasEveTemplate({
 
       topper.rotation.y = -elapsed * 0.6;
       const topScale =
-        (0.8 + iw.progress * 0.25) * (1 + Math.sin(elapsed * 2.8) * 0.045);
+        (0.7 + iw.progress * 0.35) * (1 + Math.sin(elapsed * 2.8) * 0.045);
       topper.scale.setScalar(topScale);
       const r1 = topper.getObjectByName("ring1");
       const r2 = topper.getObjectByName("ring2");
       if (r1) r1.rotation.z = elapsed * 0.7;
       if (r2) r2.rotation.z = -elapsed * 0.52;
 
-      luxuryDecor.update(elapsed);
+      luxuryDecor.update(elapsed, dt);
 
       // Gentle levitation, juicy bite squash-bounce & automatic regrow on the 3D 平安果
       if (appleAnim.regrowTimer > 0) {
@@ -1911,39 +2034,47 @@ export function ChristmasEveTemplate({
       {/* Soft bottom cinema scrim so editorial title is always razor-sharp */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-44 bg-gradient-to-t from-[#03050c]/92 via-[#03050c]/45 to-transparent" />
 
-      {/* Editorial Cinema Title */}
-      <div
-        className={`pointer-events-none absolute z-20 ${
-          preview
-            ? "inset-x-4 bottom-5 text-center"
-            : "inset-x-6 bottom-6 text-center sm:bottom-8"
-        }`}
-      >
-        <p
-          style={{ color: theme.accentText }}
-          className={`font-script-luxe tracking-wide drop-shadow-[0_2px_18px_rgba(232,201,135,0.55)] ${
-            preview
-              ? "text-3xl leading-none"
-              : "text-4xl sm:text-5xl leading-none"
-          }`}
-        >
-          {config.subtitle || "Silent Night"}
-        </p>
-        <h1
-          className={`font-serif-editorial mt-1 font-medium tracking-[0.14em] text-[#FFF8EA] drop-shadow-[0_2px_14px_rgba(0,0,0,0.95)] ${
-            preview ? "text-sm" : "text-lg sm:text-2xl"
-          }`}
-        >
-          {config.headline || "平安夜快乐 · 愿岁岁常安"}
-        </h1>
-        {!preview && config.recipient && (
-          <p className="mt-1.5 text-xs tracking-[0.18em] text-[#e8d5ad]/80">
-            TO {config.recipient}
-          </p>
+      {/* Editorial Cinema Title (fades in smoothly after igniting so landing button never overlaps it) */}
+      <AnimatePresence>
+        {(lit || preview) && (
+          <motion.div
+            initial={preview ? false : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+            className={`pointer-events-none absolute z-20 ${
+              preview
+                ? "inset-x-4 bottom-5 text-center"
+                : "inset-x-6 bottom-5 text-center sm:bottom-8"
+            }`}
+          >
+            <p
+              style={{ color: theme.accentText }}
+              className={`font-script-luxe tracking-wide drop-shadow-[0_2px_18px_rgba(232,201,135,0.55)] ${
+                preview
+                  ? "text-3xl leading-none"
+                  : "text-3xl sm:text-5xl leading-none"
+              }`}
+            >
+              {config.subtitle || "Silent Night"}
+            </p>
+            <h1
+              className={`font-serif-editorial mt-1 font-medium tracking-[0.14em] text-[#FFF8EA] drop-shadow-[0_2px_14px_rgba(0,0,0,0.95)] ${
+                preview ? "text-sm" : "text-base sm:text-2xl"
+              }`}
+            >
+              {config.headline || "平安夜快乐 · 愿岁岁常安"}
+            </h1>
+            {!preview && config.recipient && (
+              <p className="mt-1 text-xs tracking-[0.18em] text-[#e8d5ad]/80">
+                TO {config.recipient}
+              </p>
+            )}
+          </motion.div>
         )}
-      </div>
+      </AnimatePresence>
 
-      {/* Stage 1: Floating Midnight-Gold Ignite Pill */}
+      {/* Stage 1: Floating Midnight-Gold Ignite Pill (clean bottom center, zero overlap) */}
       <AnimatePresence>
         {!lit && (
           <motion.div
@@ -1951,12 +2082,12 @@ export function ChristmasEveTemplate({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.92 }}
             transition={{ duration: 0.4 }}
-            className="absolute inset-x-0 bottom-28 z-30 flex justify-center px-6"
+            className="absolute inset-x-0 bottom-12 z-30 flex justify-center px-6 sm:bottom-14"
           >
             <button
               type="button"
               onClick={handleIgnite}
-              className="group inline-flex items-center gap-2.5 rounded-full border border-[#e8c987]/60 bg-[#080d1a]/88 px-7 py-3 text-sm font-medium tracking-[0.1em] text-[#FFF4DA] shadow-[0_8px_36px_rgba(0,0,0,0.65),0_0_24px_rgba(232,201,135,0.22)] backdrop-blur-md transition hover:border-[#f8dfa4] hover:bg-[#11192c] active:scale-[0.97]"
+              className="group inline-flex items-center gap-2.5 rounded-full border border-[#e8c987]/65 bg-[#080d1a]/90 px-7 py-3 text-sm font-medium tracking-[0.1em] text-[#FFF4DA] shadow-[0_8px_36px_rgba(0,0,0,0.65),0_0_24px_rgba(232,201,135,0.24)] backdrop-blur-md transition hover:border-[#f8dfa4] hover:bg-[#11192c] active:scale-[0.97]"
             >
               <Sparkle
                 size={16}
@@ -1969,38 +2100,43 @@ export function ChristmasEveTemplate({
         )}
       </AnimatePresence>
 
-      {/* Floating Juicy Bite Reaction Bubbles ("咔嚓~ 好脆好甜！") */}
+      {/* Single Crisp Non-Overlapping Floating Reaction Toast (Apple Bites & Gift Boxes) */}
       <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
-        <AnimatePresence>
-          {toasts.map((t) => (
+        <AnimatePresence mode="wait">
+          {activeToast && (
             <motion.div
-              key={t.id}
-              initial={{ opacity: 0, y: 12, scale: 0.78 }}
-              animate={{ opacity: 1, y: -26, scale: 1 }}
-              exit={{ opacity: 0, y: -52, scale: 0.9 }}
-              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-              style={{ left: `${t.xPct}%`, top: `${t.yPct}%` }}
-              className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-[#e8c987]/50 bg-[#0b101d]/85 px-4 py-1.5 font-serif-editorial text-xs font-medium tracking-wider text-[#FFF5DC] shadow-[0_6px_24px_rgba(0,0,0,0.55),0_0_16px_rgba(244,63,94,0.28)] backdrop-blur-md sm:text-sm"
+              key={activeToast.id}
+              initial={{ opacity: 0, y: 10, scale: 0.85 }}
+              animate={{ opacity: 1, y: -18, scale: 1 }}
+              exit={{ opacity: 0, y: -36, scale: 0.92 }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              style={{
+                left: `${activeToast.xPct}%`,
+                top: `${activeToast.yPct}%`,
+              }}
+              className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-[#e8c987]/60 bg-[#060913]/92 px-4 py-2 font-serif-editorial text-xs font-medium tracking-wider text-[#FFF7E6] shadow-[0_10px_30px_rgba(0,0,0,0.75),0_0_18px_rgba(232,201,135,0.25)] backdrop-blur-md sm:text-sm"
             >
-              {t.text}
+              {activeToast.text}
             </motion.div>
-          ))}
+          )}
         </AnimatePresence>
       </div>
 
-      {/* Stage 2: Compact Top-Left Interactive Peace Apple + Letter Controls */}
+      {/* Stage 2: Responsive Interactive Peace Apple + Letter Controls
+          - Mobile: centered cleanly above bottom title (zero collision with top-right discs!)
+          - Desktop (sm+): sleek top-left pill pair */}
       <AnimatePresence>
         {lit && !letterOpen && !preview && (
           <motion.div
-            initial={{ opacity: 0, x: -12 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -12 }}
-            className="absolute left-3.5 top-3.5 z-30 flex flex-wrap items-center gap-2"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            className="absolute inset-x-4 bottom-[106px] z-30 flex items-center justify-center gap-2.5 sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-4 sm:justify-start"
           >
             <button
               type="button"
               onClick={() => biteActionRef.current?.("main")}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-rose-400/45 bg-[#160b12]/82 px-3.5 py-1.5 text-xs font-medium tracking-wider text-[#FFE8EE] shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md transition hover:border-rose-300/80 hover:bg-[#23101b] active:scale-[0.95]"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-rose-400/50 bg-[#180a13]/88 px-4 py-2 text-xs font-medium tracking-wider text-[#FFE8EE] shadow-[0_8px_24px_rgba(0,0,0,0.5)] backdrop-blur-md transition hover:border-rose-300/80 hover:bg-[#24101c] active:scale-[0.95]"
             >
               <BittenAppleSvg
                 stage={biteStage}
@@ -2022,7 +2158,7 @@ export function ChristmasEveTemplate({
             <button
               type="button"
               onClick={() => setLetterOpen(true)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#e8c987]/45 bg-[#0a101d]/82 px-3.5 py-1.5 text-xs font-medium tracking-wider text-[#FFF4DA] shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md transition hover:border-[#f5dca2]/80 hover:bg-[#131d31] active:scale-[0.95]"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#e8c987]/50 bg-[#0a101d]/88 px-4 py-2 text-xs font-medium tracking-wider text-[#FFF4DA] shadow-[0_8px_24px_rgba(0,0,0,0.5)] backdrop-blur-md transition hover:border-[#f5dca2]/80 hover:bg-[#131d31] active:scale-[0.95]"
             >
               <EnvelopeSimple size={15} className="text-[#e8c987]" />
               <span>读平安夜信</span>
@@ -2031,7 +2167,7 @@ export function ChristmasEveTemplate({
         )}
       </AnimatePresence>
 
-      {/* Stage 3: Luxury Dark-Velvet & Gold-Foil Christmas Eve Letter */}
+      {/* Stage 3: Luxury Dark-Velvet & Gold-Foil Christmas Eve Letter (deep opaque frosted glass) */}
       <AnimatePresence>
         {lit && letterOpen && (
           <motion.div
@@ -2039,7 +2175,7 @@ export function ChristmasEveTemplate({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setLetterOpen(false)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4 backdrop-blur-md"
           >
             <motion.article
               initial={{ opacity: 0, y: 18, scale: 0.96 }}
@@ -2047,7 +2183,7 @@ export function ChristmasEveTemplate({
               exit={{ opacity: 0, y: 12, scale: 0.96 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-luxe relative max-h-[82dvh] w-full max-w-md overflow-y-auto rounded-2xl p-6 text-[#FFF7E8] sm:p-7"
+              className="relative max-h-[82dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#e8c987]/30 bg-[#080d18]/94 p-6 text-[#FFF7E8] shadow-[0_28px_80px_rgba(0,0,0,0.85)] backdrop-blur-xl sm:p-7"
             >
               <div className="pointer-events-none absolute inset-2.5 rounded-xl border border-[#e8c987]/18" />
 

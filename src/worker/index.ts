@@ -2,7 +2,12 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { TEMPLATES, isValidTemplateId } from "../shared/templates";
 import type { CreateWorkPayload, WorkConfig, WorkRecord } from "../shared/types";
-import { generateShortId, hashPassword, verifyPassword } from "./crypto";
+import {
+  generateShortId,
+  hashPassword,
+  timingSafeEqualString,
+  verifyPassword,
+} from "./crypto";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -225,6 +230,17 @@ app.onError((err, c) => {
   return c.json({ error: "服务器开小差了，请稍后重试" }, 500);
 });
 
+function getStudioSecret(env: Env): string {
+  const ext = env as Env & { STUDIO_SECRET?: string };
+  return (ext.STUDIO_SECRET || env.ADMIN_SECRET || "starlight-2026").trim();
+}
+
+async function requireStudioKey(c: Context<{ Bindings: Env }>): Promise<boolean> {
+  const provided = (c.req.header("x-studio-key") || "").trim();
+  if (!provided) return false;
+  return timingSafeEqualString(provided, getStudioSecret(c.env));
+}
+
 app.get("/api/health", (c) => {
   return c.json({
     ok: true,
@@ -233,11 +249,32 @@ app.get("/api/health", (c) => {
   });
 });
 
+app.post("/api/access/verify", async (c) => {
+  const ip = getClientIp(c);
+  const allowed = await checkRateLimit(c.env.CACHE, "studio_auth", ip, 20, 300);
+  if (!allowed) {
+    return c.json({ valid: false, error: "尝试次数过多，请 5 分钟后再试" }, 429);
+  }
+  const body = await c.req.json<{ key?: string }>().catch(() => ({ key: "" }));
+  const provided = String(body.key ?? "").trim();
+  if (!provided) {
+    return c.json({ valid: false, error: "请输入访问秘钥" }, 400);
+  }
+  const ok = await timingSafeEqualString(provided, getStudioSecret(c.env));
+  if (!ok) {
+    return c.json({ valid: false, error: "秘钥不正确，请重新输入" }, 401);
+  }
+  return c.json({ valid: true });
+});
+
 app.get("/api/templates", (c) => {
   return c.json({ templates: TEMPLATES });
 });
 
 app.post("/api/works", async (c) => {
+  if (!(await requireStudioKey(c))) {
+    return c.json({ error: "访问秘钥无效或未验证，请先解锁工坊" }, 401);
+  }
   const ip = getClientIp(c);
   const allowed = await checkRateLimit(c.env.CACHE, "create_work", ip, 30, 600);
   if (!allowed) {
@@ -412,6 +449,9 @@ app.post("/api/works/:id/unlock", async (c) => {
 });
 
 app.post("/api/upload", async (c) => {
+  if (!(await requireStudioKey(c))) {
+    return c.json({ error: "访问秘钥无效或未验证，请先解锁工坊" }, 401);
+  }
   const ip = getClientIp(c);
   const allowed = await checkRateLimit(c.env.CACHE, "upload", ip, 25, 600);
   if (!allowed) {

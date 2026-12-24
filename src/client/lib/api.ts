@@ -5,6 +5,33 @@ import type {
   WorkRecord,
 } from "../../shared/types";
 
+const STUDIO_KEY_STORAGE = "starlight_studio_key";
+
+export function getStoredStudioKey(): string {
+  try {
+    return window.localStorage.getItem(STUDIO_KEY_STORAGE) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setStoredStudioKey(key: string) {
+  try {
+    window.localStorage.setItem(STUDIO_KEY_STORAGE, key.trim());
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearStoredStudioKey() {
+  try {
+    window.localStorage.removeItem(STUDIO_KEY_STORAGE);
+    window.dispatchEvent(new Event("studio-lock"));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 async function parseJson<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -14,14 +41,34 @@ async function parseJson<T>(res: Response): Promise<T> {
   return data as T;
 }
 
+export async function verifyStudioKey(key: string): Promise<boolean> {
+  const res = await fetch("/api/access/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key: key.trim() }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    valid?: boolean;
+    error?: string;
+  };
+  if (!res.ok || !data.valid) {
+    throw new Error(data.error || "秘钥不正确");
+  }
+  return true;
+}
+
 export async function createWork(payload: CreateWorkPayload): Promise<{
   id: string;
   shareUrl: string;
   work: WorkRecord;
 }> {
+  const key = getStoredStudioKey();
   const res = await fetch("/api/works", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(key ? { "x-studio-key": key } : {}),
+    },
     body: JSON.stringify(payload),
   });
   return parseJson(res);
@@ -90,8 +137,10 @@ export async function uploadMedia(file: File): Promise<{
 
   const form = new FormData();
   form.append("file", readyFile);
+  const key = getStoredStudioKey();
   const res = await fetch("/api/upload", {
     method: "POST",
+    headers: key ? { "x-studio-key": key } : undefined,
     body: form,
   });
   return parseJson(res);
