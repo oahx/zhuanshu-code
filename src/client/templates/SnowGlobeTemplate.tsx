@@ -855,10 +855,16 @@ export function SnowGlobeTemplate({
     window.addEventListener("pointerup", onUp);
 
     const resize = () => {
-      w = host.clientWidth || 390;
-      h = host.clientHeight || 760;
+      const nw = host.clientWidth;
+      const nh = host.clientHeight;
+      if (nw < 10 || nh < 10) return;
+      w = nw;
+      h = nh;
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
       updateCamera();
+      renderer.setPixelRatio(nextDpr);
       renderer.setSize(w, h);
+      composer?.setPixelRatio(nextDpr);
       composer?.setSize(w, h);
     };
     const ro = new ResizeObserver(resize);
@@ -1107,7 +1113,7 @@ export function SnowGlobeTemplate({
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-x-3 bottom-[108px] z-30 flex flex-wrap items-center justify-center gap-2 sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-4 sm:justify-start"
+            className="absolute inset-x-3 bottom-[118px] z-30 flex flex-wrap items-center justify-center gap-2 sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-4 sm:justify-start"
           >
             <button
               type="button"

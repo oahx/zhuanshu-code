@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { HandSwipeLeft } from "@phosphor-icons/react";
+import * as THREE from "three";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { AnimatePresence, motion } from "motion/react";
+import { Heart, Palette, Sparkle } from "@phosphor-icons/react";
 import type { WorkConfig } from "../../shared/types";
 
 interface Props {
@@ -9,353 +15,661 @@ interface Props {
   replayToken?: number;
 }
 
-interface HeartParticle {
-  x: number;
-  y: number;
-  z: number;
-  size: number;
-  spriteIdx: number;
-  phase: number;
-  kind: "heart" | "ring" | "ember";
-  ringAngle?: number;
-  ringRadius?: number;
-  ringSpeed?: number;
+interface HeartPalette {
+  bgTop: string;
+  bgMid: string;
+  core: string;
+  shell: string;
+  ring: string;
+  accentText: string;
 }
 
-const PALETTES: Record<
-  string,
-  { colors: [string, string, string]; coreGlow: string; tag: string }
-> = {
+const PALETTES: Record<string, HeartPalette> = {
   rose: {
-    colors: ["#FF4D79", "#FF8FB1", "#FFF1F5"],
-    coreGlow: "rgba(255, 77, 121, 0.34)",
-    tag: "text-rose-200",
+    bgTop: "#04040a",
+    bgMid: "#140712",
+    core: "#ff2e63",
+    shell: "#ff8fab",
+    ring: "#ffd6e0",
+    accentText: "#fda4af",
   },
   champagne: {
-    colors: ["#F59E0B", "#FDE68A", "#FFFBEB"],
-    coreGlow: "rgba(245, 158, 11, 0.30)",
-    tag: "text-amber-200",
+    bgTop: "#04050a",
+    bgMid: "#140f08",
+    core: "#d97706",
+    shell: "#f7d486",
+    ring: "#fff3d6",
+    accentText: "#f3d99d",
   },
   iceblue: {
-    colors: ["#38BDF8", "#A5F3FC", "#F0F9FF"],
-    coreGlow: "rgba(56, 189, 248, 0.30)",
-    tag: "text-sky-200",
+    bgTop: "#02050f",
+    bgMid: "#07152c",
+    core: "#2563eb",
+    shell: "#7dd3fc",
+    ring: "#e0f2fe",
+    accentText: "#bae6fd",
   },
 };
 
-function createGlowSprite(color: string): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = 32;
-  c.height = 32;
-  const gctx = c.getContext("2d")!;
-  const g = gctx.createRadialGradient(16, 16, 0.5, 16, 16, 16);
-  g.addColorStop(0, "#FFFFFF");
-  g.addColorStop(0.28, color);
-  g.addColorStop(0.65, `${color}55`);
-  g.addColorStop(1, `${color}00`);
-  gctx.fillStyle = g;
-  gctx.fillRect(0, 0, 32, 32);
-  return c;
+let heartAudioCtx: AudioContext | null = null;
+function getHeartAudio(): AudioContext | null {
+  try {
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (!Ctx) return null;
+    if (!heartAudioCtx) heartAudioCtx = new Ctx();
+    if (heartAudioCtx.state === "suspended") void heartAudioCtx.resume();
+    return heartAudioCtx;
+  } catch {
+    return null;
+  }
 }
 
-export function Heart3DTemplate({ config, preview = false }: Props) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const dragRef = useRef({
-    active: false,
-    lastX: 0,
-    rotY: 0,
-    velY: 0.0065,
-    pulseBoost: 0,
+function playHeartbeatSound(intensity = 1) {
+  const ctx = getHeartAudio();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  // Realistic warm double-beat lub-dub ("咚-咚")
+  [
+    { offset: 0, freq: 72, vol: 0.24 * intensity },
+    { offset: 0.17, freq: 58, vol: 0.17 * intensity },
+  ].forEach(({ offset, freq, vol }) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, now + offset);
+    osc.frequency.exponentialRampToValueAtTime(32, now + offset + 0.16);
+    g.gain.setValueAtTime(0.001, now + offset);
+    g.gain.linearRampToValueAtTime(vol, now + offset + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.19);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now + offset);
+    osc.stop(now + offset + 0.21);
   });
+}
+
+function playSupernovaChime() {
+  const ctx = getHeartAudio();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+    const t = now + i * 0.055;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.065, t + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.72);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.75);
+  });
+}
+
+const HEART_VERTEX = /* glsl */ `
+  uniform float uTime;
+  uniform float uPixelRatio;
+  uniform float uHold;       // 0..1 charging contraction
+  uniform float uSupernova;  // 0..1 outward burst wave
+  uniform float uBeat;       // 0..1 cardiac pulse
+
+  attribute float aSize;
+  attribute float aPhase;
+  attribute float aKind; // 0 = heart, 1 = saturn ring, 2 = ambient ember
+  attribute vec3 aBurstDir;
+
+  varying vec3 vColor;
+  varying float vAlpha;
+
+  void main() {
+    vec3 pos = position;
+
+    if (aKind < 0.5) {
+      // Heartbeat + charge contraction + supernova radial wave
+      float pulse = 1.0 + uBeat * 0.085 - uHold * 0.22;
+      pos *= pulse;
+      pos += aBurstDir * (uSupernova * 3.8);
+      // Organic micro-shimmer
+      pos.x += sin(uTime * 1.4 + aPhase) * 0.03;
+      pos.y += cos(uTime * 1.3 + aPhase * 1.2) * 0.03;
+    } else if (aKind < 1.5) {
+      // Orbiting Saturn galaxy ring
+      float speed = 0.22 + uHold * 0.65;
+      float ang = uTime * speed + aPhase * 0.05;
+      float c = cos(ang);
+      float s = sin(ang);
+      pos.xz = mat2(c, -s, s, c) * pos.xz;
+      pos.y += sin(uTime * 1.5 + aPhase) * 0.06;
+    } else {
+      pos.y += sin(uTime * 0.7 + aPhase) * 0.25;
+    }
+
+    vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * mvPos;
+
+    float twinkle = 0.55 + 0.45 * sin(uTime * (2.2 + mod(aPhase, 2.5)) + aPhase * 6.2831);
+    float boost = 1.0 + uBeat * 0.28 + uHold * 0.45 + uSupernova * 0.9;
+    gl_PointSize = clamp(aSize * (0.85 + 0.3 * twinkle) * uPixelRatio * (18.0 / max(3.5, -mvPos.z)), 1.4, 28.0);
+
+    float baseAlpha = aKind < 0.5 ? 0.32 : (aKind < 1.5 ? 0.28 : 0.42);
+    vColor = color * boost;
+    vAlpha = clamp(baseAlpha * (0.55 + 0.45 * twinkle) + uSupernova * 0.3, 0.0, 1.0);
+  }
+`;
+
+const HEART_FRAGMENT = /* glsl */ `
+  varying vec3 vColor;
+  varying float vAlpha;
+
+  void main() {
+    vec2 uv = gl_PointCoord - 0.5;
+    float d = length(uv);
+    if (d > 0.5) discard;
+    float core = exp(-d * d * 34.0);
+    float halo = exp(-d * d * 9.5) * 0.45;
+    vec3 col = mix(vColor, vec3(1.0, 0.97, 0.98), core * 0.28);
+    gl_FragColor = vec4(col, (core + halo) * vAlpha);
+  }
+`;
+
+export function Heart3DTemplate({
+  config,
+  preview = false,
+  onRequestMusicStart,
+  replayToken = 0,
+}: Props) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [started, setStarted] = useState(preview);
+  const [holding, setHolding] = useState(false);
+  const [lineIdx, setLineIdx] = useState(0);
+  const [variant, setVariant] = useState<string>(config.themeVariant || "rose");
+
+  useEffect(() => {
+    setVariant(config.themeVariant || "rose");
+  }, [config.themeVariant]);
+
+  const holdRef = useRef(false);
+  const supernovaRef = useRef(0);
+  const palette = PALETTES[variant] || PALETTES.rose;
+
+  const cycleVariant = () => {
+    const order = ["rose", "champagne", "iceblue"];
+    const next = order[(order.indexOf(variant) + 1) % order.length];
+    setVariant(next);
+    supernovaRef.current = Math.max(supernovaRef.current, 0.45);
+    if (!preview) playSupernovaChime();
+  };
 
   const lines = useMemo(
     () =>
-      (config.lines || "宇宙很大，生活更大，但在我这里你永远是第一顺位。")
+      (
+        config.lines ||
+        "宇宙很大，生活更大，但在我这里你永远是第一顺位。\n每一次心跳共振，都是奔向你的星河信号。\n愿星光永不熄灭，愿你永远被世界温柔相待。"
+      )
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean),
     [config.lines]
   );
 
-  const [lineIdx, setLineIdx] = useState(0);
+  useEffect(() => {
+    if (replayToken > 0 && !preview) {
+      setStarted(false);
+      setLineIdx(0);
+      supernovaRef.current = 0;
+    }
+  }, [replayToken, preview]);
 
+  // Periodic gentle line rotation
   useEffect(() => {
     if (lines.length <= 1) return;
     const id = window.setInterval(() => {
-      setLineIdx((prev) => (prev + 1) % lines.length);
-    }, 3800);
+      setLineIdx((n) => (n + 1) % lines.length);
+    }, 4800);
     return () => window.clearInterval(id);
   }, [lines.length]);
 
   useEffect(() => {
-    const container = containerRef.current;
-    const canvas = canvasRef.current;
-    if (!container || !canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const host = hostRef.current;
+    if (!host) return;
 
-    let width = container.clientWidth || 390;
-    let height = container.clientHeight || 720;
+    let w = host.clientWidth || 390;
+    let h = host.clientHeight || 760;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    const resize = () => {
-      width = container.clientWidth || 390;
-      height = container.clientHeight || 720;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(palette.bgTop);
+
+    const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+    const updateCamera = () => {
+      const aspect = w / Math.max(1, h);
+      const portrait = aspect < 0.85;
+      camera.fov = portrait ? 46 : 40;
+      camera.aspect = aspect;
+      const zDist = portrait ? Math.max(15.2, 7.8 / Math.max(0.4, aspect)) : 12.2;
+      camera.position.set(0, 0.7, zDist);
+      camera.lookAt(0, -0.25, 0);
+      camera.updateProjectionMatrix();
     };
-    resize();
-    const ro = new ResizeObserver(resize);
-    ro.observe(container);
+    updateCamera();
 
-    const palette =
-      PALETTES[config.themeVariant || "rose"] || PALETTES.rose;
-    const sprites = palette.colors.map(createGlowSprite);
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: "high-performance",
+      });
+    } catch {
+      return;
+    }
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(w, h);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    host.innerHTML = "";
+    host.appendChild(renderer.domElement);
 
-    // 1. Volumetric high-density 3D Heart + luminous outline shell
-    const heartCount = preview ? 900 : 1850;
-    const ringCount = preview ? 260 : 520;
-    const emberCount = preview ? 45 : 95;
-    const particles: HeartParticle[] = [];
+    let composer: EffectComposer | null = null;
+    try {
+      composer = new EffectComposer(renderer);
+      composer.setPixelRatio(dpr);
+      composer.setSize(w, h);
+      composer.addPass(new RenderPass(scene, camera));
+      composer.addPass(
+        new UnrealBloomPass(new THREE.Vector2(w, h), 0.44, 0.52, 0.55)
+      );
+      composer.addPass(new OutputPass());
+    } catch {
+      composer = null;
+    }
 
+    const cosmosGroup = new THREE.Group();
+    cosmosGroup.position.y = 0.55;
+    scene.add(cosmosGroup);
+
+    // 1. Volumetric 3D Heart + Tilted Saturn Stardust Ring + Ambient Cosmos
+    const heartCount = preview ? 7500 : 12800;
+    const ringCount = preview ? 2000 : 3600;
+    const emberCount = preview ? 250 : 480;
+    const total = heartCount + ringCount + emberCount;
+
+    const pos = new Float32Array(total * 3);
+    const col = new Float32Array(total * 3);
+    const sizes = new Float32Array(total);
+    const phases = new Float32Array(total);
+    const kinds = new Float32Array(total);
+    const burstDirs = new Float32Array(total * 3);
+
+    const cCore = new THREE.Color(palette.core);
+    const cShell = new THREE.Color(palette.shell);
+    const cRing = new THREE.Color(palette.ring);
+    const tmp = new THREE.Color();
+
+    let ptr = 0;
+
+    // 1a. Volumetric 3D Mathematical Heart
     for (let i = 0; i < heartCount; i++) {
       const t = Math.random() * Math.PI * 2;
-      // Concentrate 65% near outer rim for razor-sharp glowing heart contour
-      const shellBias = Math.random() < 0.65 ? 0.82 + Math.random() * 0.22 : Math.pow(Math.random(), 0.52);
-      const rawX = 16 * Math.pow(Math.sin(t), 3);
-      const rawY = -(
-        13 * Math.cos(t) -
-        5 * Math.cos(2 * t) -
-        2 * Math.cos(3 * t) -
-        Math.cos(4 * t)
-      );
-      const thickness = (1 - Math.abs(shellBias - 0.5) * 0.85) * 7.2;
-      const rawZ = (Math.random() - 0.5) * 2 * thickness;
+      const isShell = Math.random() < 0.66;
+      const fill = isShell
+        ? 0.84 + Math.random() * 0.18
+        : Math.pow(Math.random(), 0.55) * 0.84;
 
-      particles.push({
-        x: rawX * shellBias,
-        y: rawY * shellBias,
-        z: rawZ,
-        size: shellBias > 0.9 ? 4.4 + Math.random() * 3.8 : 3.0 + Math.random() * 3.2,
-        spriteIdx: shellBias > 0.96 ? 2 : Math.random() < 0.65 ? 0 : 1,
-        phase: Math.random() * Math.PI * 2,
-        kind: "heart",
-      });
+      const hx = 16 * Math.pow(Math.sin(t), 3) * 0.185 * fill;
+      const hy =
+        (13 * Math.cos(t) -
+          5 * Math.cos(2 * t) -
+          2 * Math.cos(3 * t) -
+          Math.cos(4 * t)) *
+        0.185 *
+        fill;
+      const maxThickness = (1 - Math.abs(fill - 0.55) * 0.9) * 1.45;
+      const hz = (Math.random() - 0.5) * 2 * maxThickness;
+
+      pos[ptr * 3] = hx;
+      pos[ptr * 3 + 1] = hy;
+      pos[ptr * 3 + 2] = hz;
+
+      const len = Math.max(0.01, Math.sqrt(hx * hx + hy * hy + hz * hz));
+      burstDirs[ptr * 3] = (hx / len) * (0.6 + Math.random() * 0.9);
+      burstDirs[ptr * 3 + 1] = (hy / len) * (0.6 + Math.random() * 0.9);
+      burstDirs[ptr * 3 + 2] = (hz / len) * (0.6 + Math.random() * 0.9);
+
+      tmp.copy(cCore).lerp(cShell, isShell ? 0.55 + Math.random() * 0.45 : Math.random() * 0.4);
+      col[ptr * 3] = tmp.r;
+      col[ptr * 3 + 1] = tmp.g;
+      col[ptr * 3 + 2] = tmp.b;
+
+      sizes[ptr] = isShell ? 0.95 + Math.random() * 1.25 : 0.75 + Math.random() * 0.9;
+      phases[ptr] = Math.random() * Math.PI * 2;
+      kinds[ptr] = 0.0;
+      ptr++;
     }
 
-    // 2. Orbiting galaxy ring under the heart (like Saturn stardust base)
+    // 1b. Orbiting Tilted Saturn Stardust Ring beneath Heart
     for (let i = 0; i < ringCount; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const radius = 14 + Math.random() * 14;
-      particles.push({
-        x: 0,
-        y: 16.5 + (Math.random() - 0.5) * 1.6,
-        z: 0,
-        size: 2.8 + Math.random() * 3.4,
-        spriteIdx: Math.random() < 0.35 ? 2 : 1,
-        phase: Math.random() * Math.PI * 2,
-        kind: "ring",
-        ringAngle: angle,
-        ringRadius: radius,
-        ringSpeed: 0.004 + (1 / radius) * 0.08,
-      });
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 2.6 + Math.pow(Math.random(), 0.72) * 3.8;
+      const rx = Math.cos(ang) * rad;
+      const rz = Math.sin(ang) * rad;
+      const ry = -3.15 + (Math.random() - 0.5) * 0.25 + rx * 0.14;
+
+      pos[ptr * 3] = rx;
+      pos[ptr * 3 + 1] = ry;
+      pos[ptr * 3 + 2] = rz;
+
+      tmp.copy(cShell).lerp(cRing, Math.random() * 0.75);
+      const fade = 1 - (rad - 2.6) / 4.2;
+      col[ptr * 3] = tmp.r * (0.45 + fade * 0.55);
+      col[ptr * 3 + 1] = tmp.g * (0.45 + fade * 0.55);
+      col[ptr * 3 + 2] = tmp.b * (0.45 + fade * 0.55);
+
+      sizes[ptr] = 0.75 + Math.random() * 1.1;
+      phases[ptr] = ang;
+      kinds[ptr] = 1.0;
+      ptr++;
     }
 
-    // 3. Drifting ambient stardust embers
+    // 1c. Ambient Cosmic Stardust
     for (let i = 0; i < emberCount; i++) {
-      particles.push({
-        x: (Math.random() - 0.5) * 44,
-        y: (Math.random() - 0.5) * 46,
-        z: (Math.random() - 0.5) * 24,
-        size: 2.5 + Math.random() * 4.0,
-        spriteIdx: Math.random() < 0.5 ? 2 : 1,
-        phase: Math.random() * Math.PI * 2,
-        kind: "ember",
-      });
+      pos[ptr * 3] = (Math.random() - 0.5) * 22;
+      pos[ptr * 3 + 1] = (Math.random() - 0.5) * 16;
+      pos[ptr * 3 + 2] = (Math.random() - 0.5) * 14 - 3;
+
+      tmp.copy(cRing).lerp(cShell, Math.random() * 0.5);
+      col[ptr * 3] = tmp.r;
+      col[ptr * 3 + 1] = tmp.g;
+      col[ptr * 3 + 2] = tmp.b;
+
+      sizes[ptr] = 0.9 + Math.random() * 1.3;
+      phases[ptr] = Math.random() * Math.PI * 2;
+      kinds[ptr] = 2.0;
+      ptr++;
     }
 
-    let time = 0;
-    let rafId = 0;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    geo.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute("aPhase", new THREE.BufferAttribute(phases, 1));
+    geo.setAttribute("aKind", new THREE.BufferAttribute(kinds, 1));
+    geo.setAttribute("aBurstDir", new THREE.BufferAttribute(burstDirs, 3));
 
-    const render = () => {
-      rafId = window.requestAnimationFrame(render);
-      time += 0.024;
-
-      if (!dragRef.current.active) {
-        dragRef.current.rotY += dragRef.current.velY;
-        dragRef.current.velY += (0.0065 - dragRef.current.velY) * 0.03;
-      }
-      dragRef.current.pulseBoost *= 0.92;
-
-      // Deep velvet cosmic gradient backdrop
-      const bg = ctx.createRadialGradient(
-        width * 0.5,
-        height * 0.44,
-        12,
-        width * 0.5,
-        height * 0.46,
-        Math.max(width, height) * 0.72
-      );
-      bg.addColorStop(0, "#190B15");
-      bg.addColorStop(0.45, "#0B0912");
-      bg.addColorStop(1, "#05060A");
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, width, height);
-
-      const cx = width * 0.5;
-      const cy = height * 0.46;
-      const scale = Math.min(width, height) * 0.0235;
-
-      // Realistic double-lub-dub heartbeat pulse
-      const beatCycle = (time * 1.15) % (Math.PI * 2);
-      const beat =
-        Math.pow(Math.max(0, Math.sin(beatCycle)), 6) * 0.085 +
-        Math.pow(Math.max(0, Math.sin(beatCycle - 0.6)), 8) * 0.045 +
-        dragRef.current.pulseBoost;
-      const pulse = 1 + beat;
-
-      // Radiant heart halo
-      const halo = ctx.createRadialGradient(
-        cx,
-        cy,
-        6,
-        cx,
-        cy,
-        Math.min(width, height) * (0.38 + beat * 0.5)
-      );
-      halo.addColorStop(0, palette.coreGlow);
-      halo.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = halo;
-      ctx.fillRect(0, 0, width, height);
-
-      const cosY = Math.cos(dragRef.current.rotY);
-      const sinY = Math.sin(dragRef.current.rotY);
-
-      ctx.globalCompositeOperation = "lighter";
-
-      for (let i = 0; i < particles.length; i++) {
-        const pt = particles[i];
-        let px = pt.x;
-        let py = pt.y;
-        let pz = pt.z;
-
-        if (pt.kind === "heart") {
-          const flutter = 1 + Math.sin(time * 2.2 + pt.phase) * 0.015;
-          px *= pulse * flutter;
-          py *= pulse * flutter;
-          pz *= pulse;
-        } else if (pt.kind === "ring") {
-          pt.ringAngle = (pt.ringAngle || 0) + (pt.ringSpeed || 0.006);
-          const r = pt.ringRadius || 16;
-          px = Math.cos(pt.ringAngle) * r;
-          pz = Math.sin(pt.ringAngle) * r;
-          py = pt.y + Math.sin(pt.ringAngle * 2 + time) * 0.65;
-        } else {
-          pt.y -= 0.05;
-          if (pt.y < -24) pt.y = 24;
-          px = pt.x + Math.sin(time + pt.phase) * 1.2;
-          py = pt.y;
-        }
-
-        const rx = px * cosY - pz * sinY;
-        const rz = px * sinY + pz * cosY;
-        const perspective = 40 / (40 - rz);
-        if (perspective <= 0.1) continue;
-
-        const sx = cx + rx * scale * perspective;
-        const sy = cy + py * scale * perspective;
-        const drawSize = pt.size * perspective * (preview ? 0.85 : 1.05);
-        const depthAlpha = Math.min(1, Math.max(0.16, (rz + 20) / 36));
-        const twinkle = 0.72 + 0.28 * Math.sin(time * 3 + pt.phase);
-
-        ctx.globalAlpha = depthAlpha * twinkle;
-        ctx.drawImage(
-          sprites[pt.spriteIdx],
-          sx - drawSize,
-          sy - drawSize,
-          drawSize * 2,
-          drawSize * 2
-        );
-      }
-
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = "source-over";
+    const uniforms = {
+      uTime: { value: 0 },
+      uPixelRatio: { value: dpr },
+      uHold: { value: 0 },
+      uSupernova: { value: 0 },
+      uBeat: { value: 0 },
     };
 
-    rafId = window.requestAnimationFrame(render);
+    const mat = new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: HEART_VERTEX,
+      fragmentShader: HEART_FRAGMENT,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    cosmosGroup.add(new THREE.Points(geo, mat));
+
+    // Smooth 360° drag orbit + tap-to-next-line
+    const drag = {
+      down: false,
+      moved: false,
+      startX: 0,
+      lastX: 0,
+      rotY: 0,
+      velY: 0.004,
+    };
+
+    const onDown = (e: PointerEvent) => {
+      drag.down = true;
+      drag.moved = false;
+      drag.startX = e.clientX;
+      drag.lastX = e.clientX;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!drag.down) return;
+      const dx = e.clientX - drag.lastX;
+      if (Math.abs(e.clientX - drag.startX) > 6) drag.moved = true;
+      drag.lastX = e.clientX;
+      drag.velY = dx * 0.007;
+      drag.rotY += drag.velY;
+    };
+    const onUp = () => {
+      if (drag.down && !drag.moved) {
+        supernovaRef.current = Math.max(supernovaRef.current, 0.35);
+        setLineIdx((n) => (n + 1) % Math.max(1, lines.length));
+      }
+      drag.down = false;
+    };
+
+    renderer.domElement.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+
+    const resize = () => {
+      const nw = host.clientWidth;
+      const nh = host.clientHeight;
+      if (nw < 10 || nh < 10) return;
+      w = nw;
+      h = nh;
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+      updateCamera();
+      renderer.setPixelRatio(nextDpr);
+      renderer.setSize(w, h);
+      composer?.setPixelRatio(nextDpr);
+      composer?.setSize(w, h);
+    };
+    const ro = new ResizeObserver(resize);
+    ro.observe(host);
+
+    const clock = new THREE.Clock();
+    let rafId = 0;
+    let holdLevel = 0;
+    let beatTimer = 0;
+
+    const animate = () => {
+      rafId = window.requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // Smooth charge on hold + supernova release
+      if (holdRef.current) {
+        holdLevel = Math.min(1, holdLevel + dt * 0.72);
+        beatTimer += dt;
+        const beatInterval = Math.max(0.42, 0.85 - holdLevel * 0.4);
+        if (beatTimer >= beatInterval) {
+          beatTimer = 0;
+          if (!preview) playHeartbeatSound(0.8 + holdLevel * 0.5);
+        }
+      } else {
+        if (holdLevel > 0.32) {
+          supernovaRef.current = 1.0;
+          if (!preview) playSupernovaChime();
+          setLineIdx((n) => (n + 1) % Math.max(1, lines.length));
+        }
+        holdLevel = Math.max(0, holdLevel - dt * 2.4);
+      }
+
+      supernovaRef.current = Math.max(0, supernovaRef.current - dt * 0.72);
+
+      // Realistic double-peak lub-dub cardiac wave
+      const beatFreq = 1.15 + holdLevel * 1.1;
+      const phase = (elapsed * beatFreq) % 1;
+      const lub = Math.exp(-Math.pow((phase - 0.12) / 0.06, 2));
+      const dub = Math.exp(-Math.pow((phase - 0.28) / 0.05, 2)) * 0.65;
+      const beatVal = Math.min(1, lub + dub);
+
+      uniforms.uTime.value = elapsed;
+      uniforms.uHold.value = holdLevel;
+      uniforms.uSupernova.value = Math.sin(supernovaRef.current * Math.PI);
+      uniforms.uBeat.value = beatVal;
+
+      if (!drag.down) {
+        const autoSpin = 0.0038 + holdLevel * 0.012;
+        drag.velY = drag.velY * 0.94 + autoSpin * 0.06;
+        drag.rotY += drag.velY;
+      }
+      cosmosGroup.rotation.y = drag.rotY;
+
+      if (composer) composer.render();
+      else renderer.render(scene, camera);
+    };
+    rafId = window.requestAnimationFrame(animate);
+
     return () => {
       window.cancelAnimationFrame(rafId);
       ro.disconnect();
+      renderer.domElement.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      geo.dispose();
+      mat.dispose();
+      composer?.dispose();
+      renderer.dispose();
     };
-  }, [config.themeVariant, preview]);
+  }, [preview, palette, lines.length]);
+
+  const startHold = () => {
+    if (!started) {
+      setStarted(true);
+      onRequestMusicStart?.();
+    }
+    holdRef.current = true;
+    setHolding(true);
+    if (!preview) playHeartbeatSound(1);
+  };
+
+  const endHold = () => {
+    holdRef.current = false;
+    setHolding(false);
+  };
 
   return (
-    <div
-      ref={containerRef}
-      onPointerDown={(e) => {
-        dragRef.current.active = true;
-        dragRef.current.lastX = e.clientX;
-        dragRef.current.pulseBoost = 0.09;
-      }}
-      onPointerMove={(e) => {
-        if (!dragRef.current.active) return;
-        const dx = e.clientX - dragRef.current.lastX;
-        dragRef.current.lastX = e.clientX;
-        dragRef.current.rotY += dx * 0.012;
-        dragRef.current.velY = dx * 0.0045;
-      }}
-      onPointerUp={() => {
-        dragRef.current.active = false;
-      }}
-      onPointerCancel={() => {
-        dragRef.current.active = false;
-      }}
-      className="relative h-full w-full touch-none overflow-hidden bg-[#05060A] select-none"
-    >
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+    <div className="relative h-full w-full overflow-hidden bg-[#04040a] select-none">
+      <div
+        ref={hostRef}
+        className="absolute inset-0 z-0 h-full w-full cursor-grab active:cursor-grabbing"
+      />
 
-      {/* Center glowing inscription */}
-      <div className="pointer-events-none absolute inset-x-0 top-[45%] -translate-y-1/2 text-center">
-        <span className="font-serif-editorial text-lg font-semibold tracking-widest text-white drop-shadow-[0_0_18px_rgba(255,77,121,0.95)] sm:text-xl">
-          {config.recipient || "To 晚星"}
-        </span>
-      </div>
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-44 bg-gradient-to-t from-[#04040a]/92 via-[#04040a]/45 to-transparent" />
 
-      {/* Top frameless cinematic typography */}
-      <div className="pointer-events-none absolute inset-x-0 top-9 px-6 text-center">
-        <p className="font-mono-code text-[10px] tracking-[0.26em] text-rose-200/75 uppercase">
-          {config.subtitle || "STARLIGHT HEART UNIVERSE"}
-        </p>
-        <h1
-          className={`font-serif-editorial mt-2 font-bold tracking-wide text-white drop-shadow-[0_4px_24px_rgba(244,63,94,0.65)] ${
-            preview ? "text-xl" : "text-2xl sm:text-4xl"
-          }`}
-        >
-          {config.headline || "跨越星河，只为你跳动"}
-        </h1>
-      </div>
-
-      {/* Bottom floating translucent subtitle */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-16 px-6 text-center">
-        <div className="mx-auto max-w-sm rounded-2xl border border-white/10 bg-black/28 px-5 py-3 backdrop-blur-md">
-          <p className="text-sm leading-relaxed text-rose-50/95">
-            {lines[lineIdx]}
-          </p>
-          {config.sender && (
-            <p className="mt-1.5 text-[11px] text-rose-200/70">
-              —— {config.sender}
+      {/* Editorial Galaxy Love Title & Rotating Poetic Line */}
+      <AnimatePresence>
+        {(started || preview) && (
+          <motion.div
+            initial={preview ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className={`pointer-events-none absolute inset-x-6 z-20 text-center ${
+              preview ? "bottom-5" : "bottom-5 sm:bottom-8"
+            }`}
+          >
+            <p
+              style={{ color: palette.accentText }}
+              className={`font-script-luxe tracking-wide drop-shadow-[0_2px_18px_rgba(255,143,171,0.5)] ${
+                preview ? "text-3xl leading-none" : "text-3xl sm:text-5xl leading-none"
+              }`}
+            >
+              {config.subtitle || "My Universe"}
             </p>
-          )}
-        </div>
-        {!preview && (
-          <div className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] text-slate-400/80">
-            <HandSwipeLeft size={14} />
-            <span>滑动旋转星河 · 轻触激发心跳</span>
-          </div>
+            <h1
+              className={`font-serif-editorial mt-1 font-semibold tracking-[0.1em] text-[#FFF8FA] drop-shadow-[0_2px_14px_rgba(0,0,0,0.9)] ${
+                preview ? "text-sm" : "text-base sm:text-2xl"
+              }`}
+            >
+              {config.headline || "星河万里，你是我的唯一偏爱"}
+            </h1>
+            {!preview && (
+              <AnimatePresence mode="wait">
+                <motion.p
+                  key={lineIdx}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.45 }}
+                  className="font-serif-editorial mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-slate-200/85 sm:text-sm"
+                >
+                  {lines[lineIdx % lines.length]}
+                </motion.p>
+              </AnimatePresence>
+            )}
+          </motion.div>
         )}
-      </div>
+      </AnimatePresence>
+
+      {/* Initial Start Pill */}
+      <AnimatePresence>
+        {!started && (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.92 }}
+            className="absolute inset-x-0 bottom-14 z-30 flex justify-center px-6"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setStarted(true);
+                onRequestMusicStart?.();
+                supernovaRef.current = 0.85;
+                playSupernovaChime();
+              }}
+              className="inline-flex items-center gap-2.5 rounded-full border border-rose-300/55 bg-[#120812]/90 px-7 py-3 text-sm font-medium tracking-[0.1em] text-rose-50 shadow-[0_8px_36px_rgba(0,0,0,0.65),0_0_24px_rgba(244,63,94,0.28)] backdrop-blur-md transition hover:border-rose-200 active:scale-[0.97]"
+            >
+              <Sparkle size={16} weight="fill" className="text-rose-300" />
+              <span>{config.coverPrompt || "点亮这颗星河粒子爱心"}</span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Interactive Hold-to-Resonate Heartbeat & Palette Switch Pills */}
+      <AnimatePresence>
+        {started && !preview && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute inset-x-4 bottom-[122px] z-30 flex items-center justify-center gap-2.5 sm:inset-x-auto sm:bottom-auto sm:left-4 sm:top-4 sm:justify-start"
+          >
+            <button
+              type="button"
+              onPointerDown={startHold}
+              onPointerUp={endHold}
+              onPointerLeave={endHold}
+              onPointerCancel={endHold}
+              className={`inline-flex min-h-[40px] items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium tracking-wider shadow-lg backdrop-blur-md transition select-none ${
+                holding
+                  ? "scale-95 border-rose-300 bg-rose-500/35 text-white shadow-[0_0_26px_rgba(244,63,94,0.55)]"
+                  : "border-rose-300/45 bg-[#160914]/88 text-rose-100 hover:border-rose-200"
+              }`}
+            >
+              <Heart
+                size={15}
+                weight="fill"
+                className={holding ? "animate-ping text-rose-300" : "text-rose-400"}
+              />
+              <span>{holding ? "松开引爆星河共振 ✨" : "长按共振心跳"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={cycleVariant}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/20 bg-[#0b101d]/88 px-3.5 py-2 text-xs font-medium text-slate-100 shadow-lg backdrop-blur-md transition hover:border-rose-300/55 active:scale-95"
+            >
+              <Palette size={15} className="text-rose-300" />
+              <span>换星河色</span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

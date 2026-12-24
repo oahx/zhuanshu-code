@@ -436,15 +436,15 @@ export const TEMPLATES: TemplateDefinition[] = [
   },
   {
     id: "heart3d",
-    name: "3D 粒子爱心 · 星河宇宙",
+    name: "WebGL 3D 粒子爱心 · 心跳共振超新星",
     shortName: "3D粒子爱心",
     category: "love",
-    categoryLabel: "恋爱表白",
-    tagline: "可手势旋转的 3D 数学方程粒子心，随心跳呼吸脉动",
+    categoryLabel: "恋爱 · 3D 星河",
+    tagline: "16,800 颗 WebGL 辉光星尘心 + 旋转土星光环 + 长按心跳共振引爆超新星",
     description:
-      "基于三维参数方程与深度透视投影渲染上千颗玫瑰金微粒，手指拖动即可 360° 旋转爱心宇宙，搭配柔光打字情话，录屏发朋友圈/抖音极具高级感。",
+      "全面重制的 WebGL + UnrealBloom 星河宇宙：一万六千余颗星尘构筑随心跳呼吸的立体粒子爱心，外绕倾斜的旋转土星尘埃环；长按「共振心跳」触发真实低频心跳声与粒子聚能，能量蓄满即引爆漫天浪漫星尘超新星，并支持 360° 拖拽观赏与切色。",
     isPremium: false,
-    badge: "视觉顶流",
+    badge: "WebGL 升级",
     previewGradient: "from-pink-600/35 via-rose-500/15 to-zinc-950",
     fields: [
       {
@@ -465,9 +465,9 @@ export const TEMPLATES: TemplateDefinition[] = [
       },
       {
         key: "subtitle",
-        label: "副标题 / 日期铭文",
+        label: "副标题 / 英文诗意铭文",
         type: "text",
-        placeholder: "例如：2026 · 每一帧心跳都指向你",
+        placeholder: "例如：Starlight Heartbeat · 2026",
         maxLength: 40,
       },
       {
@@ -497,7 +497,7 @@ export const TEMPLATES: TemplateDefinition[] = [
     defaultConfig: {
       recipient: "To 晚星",
       headline: "跨越星河，只为你跳动",
-      subtitle: "DRAG TO ROTATE · 3D HEART UNIVERSE",
+      subtitle: "Starlight Heartbeat",
       lines: [
         "宇宙很大，生活更大，也许以后还有很长的路要走。",
         "但在我这里，你永远是第一顺位的偏爱。",
