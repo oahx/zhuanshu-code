@@ -318,6 +318,59 @@ const GIFT_SURPRISES = [
   "🎁 拆出：一整年的平安与偏爱",
 ];
 
+function playPaperUnfoldSound() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!crunchAudioCtx) crunchAudioCtx = new AudioCtx();
+    const ctx = crunchAudioCtx;
+    if (ctx.state === "suspended") void ctx.resume();
+    const now = ctx.currentTime;
+
+    // Gentle crisp stationery paper rustle
+    const len = Math.floor(ctx.sampleRate * 0.24);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.sin((i / len) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env * 0.45;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(1400, now);
+    bp.frequency.exponentialRampToValueAtTime(2800, now + 0.22);
+    bp.Q.setValueAtTime(1.2, now);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.14, now + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(ctx.destination);
+    src.start(now);
+
+    // Warm golden celesta bell note as seal opens
+    const osc = ctx.createOscillator();
+    const og = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(783.99, now + 0.06);
+    og.gain.setValueAtTime(0.0001, now + 0.06);
+    og.gain.exponentialRampToValueAtTime(0.065, now + 0.09);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+    osc.connect(og);
+    og.connect(ctx.destination);
+    osc.start(now + 0.06);
+    osc.stop(now + 0.75);
+  } catch {
+    // ignore audio errors
+  }
+}
+
 function playGiftPopSound() {
   try {
     const AudioCtx =
@@ -1166,6 +1219,8 @@ export function ChristmasEveTemplate({
 
   const [lit, setLit] = useState(preview);
   const [letterOpen, setLetterOpen] = useState(false);
+  const [envelopeUnsealed, setEnvelopeUnsealed] = useState(false);
+  const [flapFlipping, setFlapFlipping] = useState(false);
   const [biteStage, setBiteStage] = useState(0);
   const [activeToast, setActiveToast] = useState<BiteToast | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -1192,6 +1247,8 @@ export function ChristmasEveTemplate({
     if (replayToken > 0 && !preview) {
       setLit(false);
       setLetterOpen(false);
+      setEnvelopeUnsealed(false);
+      setFlapFlipping(false);
       setBiteStage(0);
       biteStageRef.current = 0;
       setActiveToast(null);
@@ -2175,7 +2232,7 @@ export function ChristmasEveTemplate({
         )}
       </AnimatePresence>
 
-      {/* Stage 3: Luxury Dark-Velvet & Gold-Foil Christmas Eve Letter (deep opaque frosted glass) */}
+      {/* Stage 3: Tactile Wax-Seal Envelope -> Warm Candlelit Cotton-Ivory Luxury Stationery */}
       <AnimatePresence>
         {lit && letterOpen && (
           <motion.div
@@ -2183,105 +2240,295 @@ export function ChristmasEveTemplate({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setLetterOpen(false)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#04060d]/78 p-4 backdrop-blur-md"
           >
-            <motion.article
-              initial={{ opacity: 0, y: 18, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 12, scale: 0.96 }}
-              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative max-h-[82dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#e8c987]/30 bg-[#080d18]/94 p-6 text-[#FFF7E8] shadow-[0_28px_80px_rgba(0,0,0,0.85)] backdrop-blur-xl sm:p-7"
-            >
-              <div className="pointer-events-none absolute inset-2.5 rounded-xl border border-[#e8c987]/18" />
-
-              <button
-                type="button"
-                onClick={() => setLetterOpen(false)}
-                aria-label="合上信笺"
-                className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/6 text-[#e8d5ad] transition hover:bg-white/15 hover:text-white"
-              >
-                <X size={16} />
-              </button>
-
-              <div className="flex items-center gap-2 text-[#e8c987]">
-                <StarFour size={14} weight="fill" />
-                <span className="font-display-en text-xs tracking-[0.22em] uppercase">
-                  Christmas Eve · Peace Apple
-                </span>
-              </div>
-
-              {/* Interactive Progressive-Bite 平安果 Card inside Letter */}
-              <div className="mt-4 flex items-center gap-3.5 rounded-xl border border-rose-400/25 bg-gradient-to-r from-rose-950/45 via-[#181218]/65 to-amber-950/35 px-4 py-3">
-                <button
-                  type="button"
-                  onClick={() => biteActionRef.current?.("main")}
-                  className="animate-float-gentle flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#e8c987]/40 bg-gradient-to-br from-rose-950/90 via-[#2a0c16] to-amber-950/80 text-rose-500 shadow-[0_0_24px_rgba(244,63,94,0.4)] transition hover:scale-105 active:scale-90"
-                  aria-label="咬一口平安果"
+            <AnimatePresence mode="wait">
+              {!envelopeUnsealed ? (
+                /* 3A: Sealed Velvet & Gold-Foil Christmas Eve Envelope */
+                <motion.div
+                  key="sealed-envelope"
+                  initial={{ opacity: 0, y: 24, scale: 0.92 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -22, scale: 0.94 }}
+                  transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (flapFlipping) return;
+                    setFlapFlipping(true);
+                    playPaperUnfoldSound();
+                    window.setTimeout(() => {
+                      setEnvelopeUnsealed(true);
+                      setFlapFlipping(false);
+                    }, 460);
+                  }}
+                  style={{ perspective: 1100 }}
+                  className="group relative w-full max-w-[360px] cursor-pointer select-none"
                 >
-                  <BittenAppleSvg stage={biteStage} className="h-7 w-7" />
-                </button>
-                <div className="min-w-0 flex-1">
-                  <p className="font-serif-editorial text-sm font-semibold text-[#FFF4DA]">
-                    {biteStage === 0
-                      ? "送你一颗平安夜红苹果"
-                      : biteStage < 4
-                        ? `正在品尝平安果（已咬 ${biteStage} 口）`
-                        : "平安果吃光啦 · 岁岁平安 ✨"}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[#e8d5ad]/80">
-                    {biteStage === 0
-                      ? "点一下苹果咬一口，听听清脆的咔嚓声"
-                      : BITE_REACTIONS[Math.min(biteStage - 1, 3)]}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => biteActionRef.current?.("main")}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition active:scale-95 ${
-                    biteStage >= 4
-                      ? "border border-[#e8c987]/40 bg-[#e8c987]/18 text-[#f5dca2]"
-                      : "bg-gradient-to-r from-rose-500 to-amber-500 text-white shadow-md hover:brightness-110"
-                  }`}
+                  {/* Envelope Outer Shell */}
+                  <div className="relative aspect-[1.48/1] w-full overflow-hidden rounded-2xl border border-[#e8c987]/45 bg-gradient-to-br from-[#23151e] via-[#150e17] to-[#0c0a12] shadow-[0_30px_90px_rgba(0,0,0,0.85),0_0_50px_rgba(232,201,135,0.12)]">
+                    {/* Inner delicate gold foil border */}
+                    <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#e8c987]/20" />
+
+                    {/* Bottom & side envelope folds */}
+                    <svg
+                      viewBox="0 0 360 244"
+                      className="pointer-events-none absolute inset-0 h-full w-full"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M0 244 L180 124 L360 244"
+                        fill="rgba(255, 240, 210, 0.035)"
+                        stroke="rgba(232, 201, 135, 0.25)"
+                        strokeWidth="1"
+                      />
+                      <path
+                        d="M0 0 L180 132 L360 0"
+                        fill="none"
+                        stroke="rgba(232, 201, 135, 0.16)"
+                        strokeWidth="1"
+                      />
+                    </svg>
+
+                    {/* Animated 3D Upper Flap */}
+                    <motion.div
+                      animate={
+                        flapFlipping
+                          ? { rotateX: -165, opacity: 0.55 }
+                          : { rotateX: 0, opacity: 1 }
+                      }
+                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                      style={{
+                        transformOrigin: "top center",
+                        transformStyle: "preserve-3d",
+                      }}
+                      className="pointer-events-none absolute inset-x-0 top-0 h-[58%]"
+                    >
+                      <svg
+                        viewBox="0 0 360 142"
+                        className="h-full w-full drop-shadow-[0_10px_18px_rgba(0,0,0,0.55)]"
+                        aria-hidden="true"
+                      >
+                        <defs>
+                          <linearGradient id="env-flap-g" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stopColor="#2c1923" />
+                            <stop offset="100%" stopColor="#170f18" />
+                          </linearGradient>
+                        </defs>
+                        <path
+                          d="M0 0 L360 0 L180 136 Z"
+                          fill="url(#env-flap-g)"
+                          stroke="rgba(232, 201, 135, 0.45)"
+                          strokeWidth="1.2"
+                        />
+                      </svg>
+                    </motion.div>
+
+                    {/* To Recipient Calligraphy Top-Left */}
+                    <div className="pointer-events-none absolute left-6 top-5">
+                      <p className="font-display-en text-[10px] tracking-[0.26em] text-[#e8c987]/75 uppercase">
+                        Silent Night · Dec 24
+                      </p>
+                      <p className="font-serif-editorial mt-1 text-sm font-medium tracking-wider text-[#FFF5E0]">
+                        To {config.recipient || "亲爱的你"}
+                      </p>
+                    </div>
+
+                    {/* Glossy Crimson Embossed Wax Seal in Center */}
+                    <motion.div
+                      animate={
+                        flapFlipping
+                          ? { scale: 1.2, opacity: 0 }
+                          : { scale: [1, 1.05, 1] }
+                      }
+                      transition={
+                        flapFlipping
+                          ? { duration: 0.25 }
+                          : { duration: 2.6, repeat: Infinity, ease: "easeInOut" }
+                      }
+                      className="absolute left-1/2 top-[53%] z-10 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#f3d485]/65 bg-gradient-to-br from-[#c81e3a] via-[#99152b] to-[#5e0a18] shadow-[0_6px_22px_rgba(0,0,0,0.65),0_0_24px_rgba(200,30,58,0.5)] transition group-hover:scale-110"
+                    >
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[#f5d796]/45">
+                        <span className="font-serif-editorial text-sm font-bold tracking-widest text-[#FFEFC8] drop-shadow-sm">
+                          平安
+                        </span>
+                      </div>
+                    </motion.div>
+
+                    {/* Gentle Bottom Hint */}
+                    <div className="pointer-events-none absolute inset-x-0 bottom-4 text-center">
+                      <span className="font-serif-editorial text-[11px] tracking-[0.24em] text-[#e8c987]/80">
+                        轻触火漆印章拆封
+                      </span>
+                    </div>
+                  </div>
+                </motion.div>
+              ) : (
+                /* 3B: Unfolded Candlelit Cotton-Ivory Fine Stationery Sheet */
+                <motion.div
+                  key="unfolded-letter"
+                  initial={{ opacity: 0, y: 34, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 18, scale: 0.96 }}
+                  transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex w-full max-w-[440px] flex-col items-center"
                 >
-                  {biteStage === 0
-                    ? "咬一口"
-                    : biteStage < 3
-                      ? "再咬一口"
-                      : biteStage === 3
-                        ? "吃最后一口"
-                        : "再摘一颗"}
-                </button>
-              </div>
+                  <article
+                    style={{
+                      background:
+                        "linear-gradient(165deg, #FCF7EC 0%, #F7EFE0 55%, #EFE3CC 100%)",
+                    }}
+                    className="relative max-h-[76dvh] w-full overflow-y-auto rounded-[18px] border border-[#d6b26d]/65 px-7 py-7 text-[#2C2018] shadow-[0_32px_90px_rgba(0,0,0,0.85),0_0_60px_rgba(232,201,135,0.16)] sm:px-9 sm:py-8"
+                  >
+                    {/* Subtle Ruled Cotton-Paper Writing Lines */}
+                    <div
+                      style={{
+                        backgroundImage:
+                          "repeating-linear-gradient(to bottom, transparent 0px, transparent 31px, rgba(168, 131, 72, 0.14) 31px, rgba(168, 131, 72, 0.14) 32px)",
+                        backgroundPositionY: "22px",
+                      }}
+                      className="pointer-events-none absolute inset-x-6 inset-y-6 opacity-80"
+                    />
 
-              <header className="font-serif-editorial mt-4 pr-8 text-lg font-semibold tracking-wide text-[#FFF7E8]">
-                {config.recipient || "亲爱的你"}：
-              </header>
+                    {/* Gilded Double Inset Frame */}
+                    <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#b98d44]/30" />
 
-              {config.photoUrl && (
-                <div className="my-4 overflow-hidden rounded-xl border border-[#e8c987]/35 bg-black/40 p-1.5 shadow-lg">
-                  <img
-                    src={config.photoUrl}
-                    alt="平安夜回忆合照"
-                    className="max-h-52 w-full rounded-lg object-cover"
-                  />
-                </div>
+                    {/* Top-Right Close Button */}
+                    <button
+                      type="button"
+                      onClick={() => setLetterOpen(false)}
+                      aria-label="合上信笺"
+                      className="absolute right-4 top-4 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-[#2c2018]/8 text-[#6e553b] transition hover:bg-[#2c2018]/15 hover:text-[#2c2018]"
+                    >
+                      <X size={16} />
+                    </button>
+
+                    {/* Vintage Postmark & Header */}
+                    <div className="relative z-10 flex items-start justify-between pr-8">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-[#a1742c]">
+                          <StarFour size={13} weight="fill" />
+                          <span className="font-display-en text-[11px] font-semibold tracking-[0.24em] uppercase">
+                            Silent Night Letter
+                          </span>
+                        </div>
+                        <p className="font-script-luxe mt-0.5 text-2xl leading-none text-[#9f263c]">
+                          Merry Christmas
+                        </p>
+                      </div>
+
+                      {/* Embossed Crimson Postmark Stamp */}
+                      <div className="pointer-events-none flex h-12 w-12 shrink-0 -rotate-12 flex-col items-center justify-center rounded-full border border-dashed border-[#a62639]/55 text-[#a62639]/75">
+                        <span className="font-display-en text-[9px] font-bold tracking-widest">
+                          DEC 24
+                        </span>
+                        <span className="font-serif-editorial text-[9px] font-semibold">
+                          平安夜
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="relative z-10 my-4 h-px w-full bg-gradient-to-r from-[#b98d44]/40 via-[#b98d44]/20 to-transparent" />
+
+                    {/* Salutation */}
+                    <motion.header
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.45, delay: 0.08 }}
+                      className="font-serif-editorial relative z-10 text-lg font-bold tracking-wide text-[#2A1C15]"
+                    >
+                      {config.recipient || "亲爱的你"}：
+                    </motion.header>
+
+                    {/* Optional Photo Mounted as Tilted Vintage Polaroid with Gold Washi Tape */}
+                    {config.photoUrl && (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ duration: 0.45, delay: 0.14 }}
+                        className="relative z-10 mx-auto my-5 max-w-[260px] -rotate-1 rounded-sm bg-white p-2 pb-5 shadow-[0_10px_28px_rgba(44,32,24,0.18)] ring-1 ring-[#d6b26d]/35"
+                      >
+                        <div className="pointer-events-none absolute -top-2.5 left-1/2 h-4 w-16 -translate-x-1/2 rotate-2 bg-[#e8c987]/65 backdrop-blur-xs" />
+                        <img
+                          src={config.photoUrl}
+                          alt="平安夜回忆合照"
+                          className="max-h-48 w-full object-cover"
+                        />
+                      </motion.div>
+                    )}
+
+                    {/* Staggered Handwritten-Feel Paragraphs */}
+                    <div className="font-serif-editorial relative z-10 mt-3.5 space-y-3 text-[15.5px] leading-[2.05] text-[#3B2A20]">
+                      {paragraphs.map((p, i) => (
+                        <motion.p
+                          key={`${i}-${p}`}
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{
+                            duration: 0.5,
+                            delay: 0.16 + i * 0.18,
+                            ease: [0.22, 1, 0.36, 1],
+                          }}
+                          style={{ textIndent: "2em" }}
+                        >
+                          {p}
+                        </motion.p>
+                      ))}
+                    </div>
+
+                    {/* Artisanal Signature + Mini Interactive Peace-Apple Wax Stamp */}
+                    <motion.footer
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{
+                        duration: 0.5,
+                        delay: 0.24 + paragraphs.length * 0.18,
+                      }}
+                      className="relative z-10 mt-7 flex items-end justify-between gap-4 border-t border-[#b98d44]/22 pt-4"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => biteActionRef.current?.("main")}
+                        title="点击咬一口平安果"
+                        className="group inline-flex items-center gap-2 rounded-full border border-[#a62639]/25 bg-[#a62639]/[0.07] px-3 py-1.5 text-left transition hover:bg-[#a62639]/14 active:scale-95"
+                      >
+                        <BittenAppleSvg
+                          stage={biteStage}
+                          className="h-5 w-5 shrink-0 text-[#b81d38] transition group-hover:scale-110"
+                        />
+                        <span className="font-serif-editorial text-[11px] font-medium text-[#7d2232]">
+                          {biteStage === 0
+                            ? "附赠平安果 · 点我咬一口"
+                            : biteStage < 4
+                              ? `已咬 ${biteStage} 口 · 咔嚓`
+                              : "平安果吃光啦 ✨"}
+                        </span>
+                      </button>
+
+                      <div className="text-right">
+                        {config.sender && (
+                          <p className="font-serif-editorial text-sm font-semibold tracking-wider text-[#2A1C15]">
+                            —— {config.sender}
+                          </p>
+                        )}
+                        <p className="font-display-en mt-0.5 text-[10px] tracking-[0.2em] text-[#8d6b43] uppercase">
+                          Christmas Eve · 2026
+                        </p>
+                      </div>
+                    </motion.footer>
+                  </article>
+
+                  {/* Clean Discreet Dismiss Pill Below Stationery */}
+                  <button
+                    type="button"
+                    onClick={() => setLetterOpen(false)}
+                    className="mt-4 rounded-full border border-[#e8c987]/35 bg-[#0a101d]/80 px-5 py-2 text-xs font-medium tracking-[0.14em] text-[#f3d99d] backdrop-blur-md transition hover:border-[#e8c987]/70 hover:bg-[#141d31]"
+                  >
+                    合上信笺，回到圣诞树
+                  </button>
+                </motion.div>
               )}
-
-              <div className="font-serif-editorial mt-3.5 space-y-2.5 text-[15px] leading-[1.85] text-[#FFF4E0]/90">
-                {paragraphs.map((p, i) => (
-                  <p key={`${i}-${p}`} style={{ textIndent: "2em" }}>
-                    {p}
-                  </p>
-                ))}
-              </div>
-
-              {config.sender && (
-                <footer className="font-serif-editorial mt-5 text-right text-sm tracking-wider text-[#f3d99d]">
-                  —— {config.sender}
-                </footer>
-              )}
-            </motion.article>
+            </AnimatePresence>
           </motion.div>
         )}
       </AnimatePresence>

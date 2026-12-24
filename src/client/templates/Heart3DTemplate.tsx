@@ -5,6 +5,8 @@ import type { WorkConfig } from "../../shared/types";
 interface Props {
   config: WorkConfig;
   preview?: boolean;
+  onRequestMusicStart?: () => void;
+  replayToken?: number;
 }
 
 interface HeartParticle {

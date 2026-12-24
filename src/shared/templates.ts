@@ -88,6 +88,67 @@ export const TEMPLATES: TemplateDefinition[] = [
     },
   },
   {
+    id: "snowglobe",
+    name: "3D 玻璃雪花水晶球 · 摇雪雪屋与发条八音盒",
+    shortName: "3D 雪花水晶球",
+    category: "festival",
+    categoryLabel: "冬日 · 3D 互动",
+    tagline: "摇一摇球内暴风雪翻飞 + 拧黄铜发条奏八音盒 + 点亮微缩雪屋壁炉与爱心烟圈",
+    description:
+      "真实玻璃折射感 3D 复古水晶球：内藏微缩发光木屋、迷你雪人、迷你圣诞树与上千颗悬浮雪花；支持摇一摇（或点击按钮）掀起球内雪花旋涡、拧动底座黄铜发条发出清脆咔哒声并加速音乐盒、轻触雪屋点亮暖黄壁炉与烟囱爱心烟圈，点击雪人还会俏皮跳跃脱帽致意。",
+    isPremium: false,
+    badge: "全新 3D 玩具",
+    previewGradient: "from-[#172038] via-[#0c1222] to-[#05070d]",
+    fields: [
+      {
+        key: "recipient",
+        label: "收礼人称呼",
+        type: "text",
+        placeholder: "例如：亲爱的你 / 小陈",
+        maxLength: 24,
+        required: true,
+      },
+      {
+        key: "subtitle",
+        label: "水晶球底座铭文（英文艺术体）",
+        type: "text",
+        placeholder: "Winter Snow Globe",
+        maxLength: 32,
+      },
+      {
+        key: "headline",
+        label: "主祝福语",
+        type: "text",
+        placeholder: "例如：把整个冬天的浪漫装进水晶球送你",
+        maxLength: 32,
+        required: true,
+      },
+      {
+        key: "letterBody",
+        label: "附赠冬日小卡片文案（换行分段）",
+        type: "textarea",
+        rows: 4,
+        maxLength: 450,
+      },
+      {
+        key: "sender",
+        label: "落款",
+        type: "text",
+        maxLength: 24,
+      },
+    ],
+    defaultConfig: {
+      recipient: "在冬日里值得被偏爱的你",
+      subtitle: "Winter Snow Globe",
+      headline: "把整个冬天的雪与暖光装进水晶球送你",
+      letterBody:
+        "摇一摇这颗玻璃水晶球，就能看见漫天飞雪落在暖黄的小雪屋上。\n外面再冷，屋子里的壁炉和发条八音盒都会一直亮着。\n愿这个冬天温柔待你，岁岁平安喜乐。",
+      sender: "偷偷收藏雪景的人",
+      coverPrompt: "轻触摇醒这颗冬日水晶球",
+      bgmPreset: "christmas",
+    },
+  },
+  {
     id: "icetree",
     name: "极光冰蓝圣诞树 · 3D 粒子星海梦境",
     shortName: "极光冰蓝树",
@@ -149,15 +210,15 @@ export const TEMPLATES: TemplateDefinition[] = [
   },
   {
     id: "cakeletter",
-    name: "烟花生日蛋糕 · 3D 心形蛋糕与手写信",
-    shortName: "烟花生日蛋糕",
+    name: "3D 奶油草莓生日蛋糕 · 吹蜡烛与切蛋糕",
+    shortName: "3D 生日蛋糕",
     category: "birthday",
-    categoryLabel: "生日 · 3D 烟花",
-    tagline: "真 Three.js 旋转心形巧克力蛋糕 + 烛火星光彩带流 + 零遮挡烟花与生日信",
+    categoryLabel: "生日 · 3D 互动",
+    tagline: "真 3D 双层奶油淋面草莓蛋糕 + 长按/吹气熄灭蜡烛冒青烟 + 切蛋糕与垂柳烟花",
     description:
-      "一打开即见星河夜空与旋转的 3D 心形彩糖巧克力蛋糕，蓝白条纹蜡烛持续涌出七彩星光流带；点击「音乐起，放生日烟花」即刻绽放满屏放射烟花，并可在左上角随时拆开半透明金边生日信。",
+      "全面精修的双层奶油裱花与巧克力淋面 3D 生日蛋糕，缀满鲜红草莓、金箔与糖珠；长按按钮（或开启麦克风真吹气）把 3 支摇曳烛火一一吹灭并升起袅袅白烟，瞬间绽放满屏金色垂柳烟花，还能点击切出一块 3D 蛋糕留给寿星并拆开生日手写信。",
     isPremium: false,
-    badge: "3D 烟花",
+    badge: "精修 3D 互动",
     previewGradient: "from-[#222128] via-[#16191e] to-[#0b1017]",
     fields: [
       {
@@ -846,15 +907,15 @@ export const TEMPLATES: TemplateDefinition[] = [
   },
   {
     id: "countdown",
-    name: "跨年 / 纪念日倒计时 · 星空许愿灯",
-    shortName: "星空倒计时",
+    name: "2027 跨年湖畔烟花 · 3D 孔明灯倒计时",
+    shortName: "2027 跨年烟花",
     category: "festival",
-    categoryLabel: "跨年 / 纪念",
-    tagline: "实时精确倒计时 + 漫天流星夜空 + 点击放飞孔明许愿灯",
+    categoryLabel: "跨年 · 湖畔烟花",
+    tagline: "实时湖面星光倒影 + 划屏放四花型物理烟花（带音效）+ 写心愿放飞孔明灯与 2027 礼花",
     description:
-      "适合跨年、生日、恋爱纪念日或重逢倒计时：大字号实时跳动天/时/分/秒，夜空不定时划过流星，点击按钮可亲手放飞写着心愿的暖光孔明灯。",
+      "电影级湖畔跨年之夜：深蓝夜空与微波荡漾的湖面实时倒映每一束垂柳/心形/牡丹烟花与暖黄孔明灯；轻点或划过夜空即刻放烟花（带逼真咻-砰音效），可亲手写下心愿放飞孔明灯，点击「提前跨年」立即引爆 2027 粒子数字与金色礼花交响。",
     isPremium: false,
-    badge: "节日热点",
+    badge: "跨年主推",
     previewGradient: "from-sky-600/30 via-rose-500/20 to-zinc-950",
     fields: [
       {

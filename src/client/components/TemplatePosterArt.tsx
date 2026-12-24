@@ -122,6 +122,48 @@ export function TemplatePosterArt({ templateId, className = "" }: Props) {
         </svg>
       );
 
+    case "snowglobe":
+      return (
+        <svg viewBox="0 0 400 220" className={`h-full w-full ${className}`} aria-hidden="true">
+          <defs>
+            <radialGradient id="sg-bg" cx="50%" cy="46%" r="65%">
+              <stop offset="0%" stopColor="#162542" />
+              <stop offset="55%" stopColor="#091021" />
+              <stop offset="100%" stopColor="#04070f" />
+            </radialGradient>
+            <radialGradient id="sg-warm" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#ffd166" stopOpacity="0.9" />
+              <stop offset="50%" stopColor="#f59e0b" stopOpacity="0.3" />
+              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="400" height="220" fill="url(#sg-bg)" />
+          {/* Pedestal */}
+          <path d="M144 166 L256 166 L266 196 L134 196 Z" fill="#2c1a16" stroke="#e8c987" strokeOpacity="0.55" strokeWidth="1.2" />
+          <rect x="176" y="175" width="48" height="12" rx="3" fill="#e8c987" fillOpacity="0.7" />
+          {/* Glass dome */}
+          <circle cx="200" cy="108" r="68" fill="#0d1b36" fillOpacity="0.55" stroke="#bae6fd" strokeOpacity="0.48" strokeWidth="1.8" />
+          <path d="M148 138 Q200 154, 252 138 A68 68 0 0 1 148 138 Z" fill="#e2effd" fillOpacity="0.88" />
+          {/* Cozy glowing cabin */}
+          <circle cx="188" cy="126" r="28" fill="url(#sg-warm)" />
+          <rect x="170" y="114" width="36" height="24" rx="2" fill="#5c3624" />
+          <polygon points="164,116 188,94 212,116" fill="#f8fafc" />
+          <rect x="177" y="121" width="8" height="8" rx="1" fill="#ffd166" />
+          <rect x="191" y="121" width="8" height="8" rx="1" fill="#ffd166" />
+          {/* Mini tree & snowman */}
+          <polygon points="228,104 216,138 240,138" fill="#15805a" />
+          <circle cx="215" cy="134" r="6" fill="#f8fafc" />
+          <circle cx="215" cy="125" r="4.2" fill="#f8fafc" />
+          {/* Glass specular arc & snow */}
+          <path d="M150 86 A56 56 0 0 1 182 52" fill="none" stroke="#ffffff" strokeOpacity="0.48" strokeWidth="3" strokeLinecap="round" />
+          {[
+            [168, 76, 1.8], [198, 66, 2.2], [226, 82, 1.5], [156, 108, 1.6], [242, 104, 2], [208, 92, 1.4],
+          ].map(([x, y, r], i) => (
+            <circle key={i} cx={x} cy={y} r={r} fill="#ffffff" opacity="0.8" />
+          ))}
+        </svg>
+      );
+
     case "icetree":
       return (
         <svg

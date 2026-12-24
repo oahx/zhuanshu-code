@@ -25,9 +25,9 @@ const CATEGORIES: { value: TemplateCategory; label: string }[] = [
 
 const HERO_DEMOS: { id: TemplateId; label: string }[] = [
   { id: "christmaseve", label: "平安夜鎏金树" },
+  { id: "snowglobe", label: "3D 雪花水晶球" },
+  { id: "countdown", label: "2027 跨年烟花" },
   { id: "icetree", label: "极光冰蓝树" },
-  { id: "cakeletter", label: "3D 烟花蛋糕" },
-  { id: "heart3d", label: "3D 粒子爱心" },
 ];
 
 export function HomePage() {

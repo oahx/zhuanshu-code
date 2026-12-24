@@ -6,6 +6,11 @@ const ChristmasEveTemplate = lazy(() =>
     default: m.ChristmasEveTemplate,
   }))
 );
+const SnowGlobeTemplate = lazy(() =>
+  import("./SnowGlobeTemplate").then((m) => ({
+    default: m.SnowGlobeTemplate,
+  }))
+);
 const IceTreeTemplate = lazy(() =>
   import("./IceTreeTemplate").then((m) => ({ default: m.IceTreeTemplate }))
 );
@@ -88,6 +93,15 @@ export function TemplateRenderer({
             replayToken={replayToken}
           />
         );
+      case "snowglobe":
+        return (
+          <SnowGlobeTemplate
+            config={config}
+            preview={preview}
+            onRequestMusicStart={onRequestMusicStart}
+            replayToken={replayToken}
+          />
+        );
       case "icetree":
         return (
           <IceTreeTemplate
@@ -118,7 +132,14 @@ export function TemplateRenderer({
       case "fireworks":
         return <FireworksTemplate config={config} preview={preview} />;
       case "heart3d":
-        return <Heart3DTemplate config={config} preview={preview} />;
+        return (
+          <Heart3DTemplate
+            config={config}
+            preview={preview}
+            onRequestMusicStart={onRequestMusicStart}
+            replayToken={replayToken}
+          />
+        );
       case "popups":
         return <PopupsTemplate config={config} preview={preview} />;
       case "runaway":
@@ -130,7 +151,14 @@ export function TemplateRenderer({
       case "milktea":
         return <MilkTeaTemplate config={config} preview={preview} />;
       case "countdown":
-        return <CountdownTemplate config={config} preview={preview} />;
+        return (
+          <CountdownTemplate
+            config={config}
+            preview={preview}
+            onRequestMusicStart={onRequestMusicStart}
+            replayToken={replayToken}
+          />
+        );
       case "textrain":
         return <TextRainTemplate config={config} preview={preview} />;
       case "typewriter":

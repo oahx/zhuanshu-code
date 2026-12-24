@@ -20,8 +20,11 @@ interface Props {
 // These flagship scenes open immediately with their own in-scene cinematic ritual
 const SELF_STAGING_TEMPLATES = new Set<TemplateId>([
   "christmaseve",
+  "snowglobe",
   "icetree",
+  "countdown",
   "cakeletter",
+  "heart3d",
   "heartpopups",
 ]);
 
