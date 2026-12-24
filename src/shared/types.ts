@@ -1,7 +1,8 @@
 export type TemplateId =
+  | "christmaseve"
+  | "icetree"
   | "cakeletter"
   | "heartpopups"
-  | "icetree"
   | "fireworks"
   | "heart3d"
   | "popups"
@@ -15,9 +16,9 @@ export type TemplateId =
   | "mysterybox"
   | "carousel";
 
-export type TemplateCategory = "all" | "love" | "birthday" | "festival" | "prank";
+export type TemplateCategory = "all" | "festival" | "love" | "birthday" | "prank";
 
-export type BgmPreset = "musicbox" | "birthday" | "starlight" | "none";
+export type BgmPreset = "christmas" | "starlight" | "musicbox" | "birthday" | "none";
 
 export type FieldType =
   | "text"

@@ -1,6 +1,14 @@
 import { Suspense, lazy } from "react";
 import type { TemplateId, WorkConfig } from "../../shared/types";
 
+const ChristmasEveTemplate = lazy(() =>
+  import("./ChristmasEveTemplate").then((m) => ({
+    default: m.ChristmasEveTemplate,
+  }))
+);
+const IceTreeTemplate = lazy(() =>
+  import("./IceTreeTemplate").then((m) => ({ default: m.IceTreeTemplate }))
+);
 const CakeLetterTemplate = lazy(() =>
   import("./CakeLetterTemplate").then((m) => ({ default: m.CakeLetterTemplate }))
 );
@@ -8,9 +16,6 @@ const HeartPopupsTemplate = lazy(() =>
   import("./HeartPopupsTemplate").then((m) => ({
     default: m.HeartPopupsTemplate,
   }))
-);
-const IceTreeTemplate = lazy(() =>
-  import("./IceTreeTemplate").then((m) => ({ default: m.IceTreeTemplate }))
 );
 const FireworksTemplate = lazy(() =>
   import("./FireworksTemplate").then((m) => ({ default: m.FireworksTemplate }))
@@ -59,8 +64,8 @@ interface Props {
 
 function TemplateFallback() {
   return (
-    <div className="flex h-full w-full items-center justify-center bg-[#0B1017]">
-      <div className="h-10 w-10 animate-pulse rounded-full bg-rose-400/25" />
+    <div className="flex h-full w-full items-center justify-center bg-[#05070D]">
+      <div className="h-10 w-10 animate-pulse rounded-full bg-[#e8c987]/25" />
     </div>
   );
 }
@@ -74,6 +79,24 @@ export function TemplateRenderer({
 }: Props) {
   const renderInner = () => {
     switch (templateId) {
+      case "christmaseve":
+        return (
+          <ChristmasEveTemplate
+            config={config}
+            preview={preview}
+            onRequestMusicStart={onRequestMusicStart}
+            replayToken={replayToken}
+          />
+        );
+      case "icetree":
+        return (
+          <IceTreeTemplate
+            config={config}
+            preview={preview}
+            onRequestMusicStart={onRequestMusicStart}
+            replayToken={replayToken}
+          />
+        );
       case "cakeletter":
         return (
           <CakeLetterTemplate
@@ -86,15 +109,6 @@ export function TemplateRenderer({
       case "heartpopups":
         return (
           <HeartPopupsTemplate
-            config={config}
-            preview={preview}
-            onRequestMusicStart={onRequestMusicStart}
-            replayToken={replayToken}
-          />
-        );
-      case "icetree":
-        return (
-          <IceTreeTemplate
             config={config}
             preview={preview}
             onRequestMusicStart={onRequestMusicStart}
@@ -127,7 +141,7 @@ export function TemplateRenderer({
         return <CarouselTemplate config={config} preview={preview} />;
       default:
         return (
-          <CakeLetterTemplate
+          <ChristmasEveTemplate
             config={config}
             preview={preview}
             onRequestMusicStart={onRequestMusicStart}

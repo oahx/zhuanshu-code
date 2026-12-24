@@ -9,6 +9,45 @@ interface ChordStep {
 
 // Rich polyphonic music-box & dreamy pad arrangements (100% Web Audio, zero dead MP3 links)
 const MELODIES: Record<Exclude<BgmPreset, "none">, ChordStep[]> = {
+  christmas: [
+    // Silent Night (平安夜) celesta & warm pad arrangement in C major
+    { melody: 392.0, bass: 130.81, harmony: 261.63, dur: 0.72 }, // G4.
+    { melody: 440.0, harmony: 329.63, dur: 0.28 }, // A4
+    { melody: 392.0, harmony: 261.63, dur: 0.52 }, // G4
+    { melody: 329.63, bass: 130.81, harmony: 261.63, dur: 1.12 }, // E4
+    { melody: 392.0, bass: 130.81, harmony: 261.63, dur: 0.72 }, // G4.
+    { melody: 440.0, harmony: 329.63, dur: 0.28 }, // A4
+    { melody: 392.0, harmony: 261.63, dur: 0.52 }, // G4
+    { melody: 329.63, bass: 130.81, harmony: 261.63, dur: 1.12 }, // E4
+    { melody: 587.33, bass: 196.0, harmony: 392.0, dur: 0.88 }, // D5
+    { melody: 587.33, harmony: 392.0, dur: 0.46 }, // D5
+    { melody: 493.88, bass: 196.0, harmony: 392.0, dur: 1.08 }, // B4
+    { melody: 523.25, bass: 130.81, harmony: 329.63, dur: 0.88 }, // C5
+    { melody: 523.25, harmony: 329.63, dur: 0.46 }, // C5
+    { melody: 392.0, bass: 130.81, harmony: 261.63, dur: 1.08 }, // G4
+    { melody: 440.0, bass: 174.61, harmony: 349.23, dur: 0.88 }, // A4
+    { melody: 440.0, harmony: 349.23, dur: 0.46 }, // A4
+    { melody: 523.25, bass: 174.61, harmony: 349.23, dur: 0.68 }, // C5.
+    { melody: 493.88, harmony: 349.23, dur: 0.28 }, // B4
+    { melody: 440.0, harmony: 349.23, dur: 0.48 }, // A4
+    { melody: 392.0, bass: 130.81, harmony: 329.63, dur: 0.72 }, // G4.
+    { melody: 440.0, harmony: 329.63, dur: 0.28 }, // A4
+    { melody: 392.0, harmony: 261.63, dur: 0.52 }, // G4
+    { melody: 329.63, bass: 130.81, harmony: 261.63, dur: 1.18 }, // E4
+    { melody: 587.33, bass: 196.0, harmony: 392.0, dur: 0.84 }, // D5
+    { melody: 698.46, harmony: 493.88, dur: 0.68 }, // F5.
+    { melody: 587.33, harmony: 392.0, dur: 0.28 }, // D5
+    { melody: 493.88, harmony: 392.0, dur: 0.52 }, // B4
+    { melody: 523.25, bass: 130.81, harmony: 329.63, dur: 1.12 }, // C5
+    { melody: 659.25, bass: 130.81, harmony: 392.0, dur: 1.18 }, // E5
+    { melody: 523.25, bass: 196.0, harmony: 392.0, dur: 0.54 }, // C5
+    { melody: 392.0, harmony: 329.63, dur: 0.54 }, // G4
+    { melody: 329.63, bass: 196.0, harmony: 261.63, dur: 0.58 }, // E4
+    { melody: 392.0, bass: 196.0, harmony: 293.66, dur: 0.64 }, // G4.
+    { melody: 349.23, harmony: 293.66, dur: 0.28 }, // F4
+    { melody: 293.66, harmony: 246.94, dur: 0.52 }, // D4
+    { melody: 261.63, bass: 130.81, harmony: 329.63, dur: 1.48 }, // C4
+  ],
   musicbox: [
     { melody: 659.25, bass: 130.81, harmony: 329.63, dur: 0.62 },
     { melody: 587.33, harmony: 392.0, dur: 0.62 },

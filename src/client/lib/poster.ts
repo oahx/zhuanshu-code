@@ -63,24 +63,24 @@ export async function generateSharePoster(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("无法创建海报画布");
 
-  // 1. Deep editorial obsidian-rose background
+  // 1. Deep cinematic obsidian-gold night background
   const bg = ctx.createLinearGradient(0, 0, width, height);
-  bg.addColorStop(0, "#120B12");
-  bg.addColorStop(0.5, "#0B0C10");
-  bg.addColorStop(1, "#180D14");
+  bg.addColorStop(0, "#0E1220");
+  bg.addColorStop(0.5, "#05070D");
+  bg.addColorStop(1, "#120F12");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle ambient rose glow top-right & bottom-left
+  // Subtle ambient champagne-gold glow top-right & ice glow bottom-left
   const glow1 = ctx.createRadialGradient(740, 220, 20, 740, 220, 420);
-  glow1.addColorStop(0, "rgba(244, 63, 94, 0.28)");
-  glow1.addColorStop(1, "rgba(244, 63, 94, 0)");
+  glow1.addColorStop(0, "rgba(232, 201, 135, 0.24)");
+  glow1.addColorStop(1, "rgba(232, 201, 135, 0)");
   ctx.fillStyle = glow1;
   ctx.fillRect(0, 0, width, height);
 
   const glow2 = ctx.createRadialGradient(160, 1180, 20, 160, 1180, 380);
-  glow2.addColorStop(0, "rgba(251, 113, 133, 0.16)");
-  glow2.addColorStop(1, "rgba(251, 113, 133, 0)");
+  glow2.addColorStop(0, "rgba(125, 211, 252, 0.14)");
+  glow2.addColorStop(1, "rgba(125, 211, 252, 0)");
   ctx.fillStyle = glow2;
   ctx.fillRect(0, 0, width, height);
 
@@ -102,18 +102,18 @@ export async function generateSharePoster(
   ctx.stroke();
 
   // Top pill tag
-  drawRoundedRect(ctx, 96, 110, 300, 52, 26);
-  ctx.fillStyle = "rgba(244, 63, 94, 0.16)";
+  drawRoundedRect(ctx, 96, 110, 320, 52, 26);
+  ctx.fillStyle = "rgba(232, 201, 135, 0.14)";
   ctx.fill();
-  ctx.strokeStyle = "rgba(244, 63, 94, 0.45)";
+  ctx.strokeStyle = "rgba(232, 201, 135, 0.45)";
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  ctx.fillStyle = "#FDA4AF";
+  ctx.fillStyle = "#F3D99D";
   ctx.font =
-    '600 22px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+    '600 22px "Noto Serif SC", "PingFang SC", "Microsoft YaHei", serif';
   ctx.textBaseline = "middle";
-  ctx.fillText(`专属代码 · ${opts.templateName}`, 124, 136);
+  ctx.fillText(`星光礼物 · ${opts.templateName}`, 124, 136);
 
   // Recipient label
   ctx.fillStyle = "rgba(248, 250, 252, 0.62)";
@@ -132,7 +132,7 @@ export async function generateSharePoster(
 
   // Divider accent line
   const dividerY = 330 + titleLines.length * 78 + 18;
-  ctx.fillStyle = "#F43F5E";
+  ctx.fillStyle = "#E8C987";
   drawRoundedRect(ctx, 96, dividerY, 88, 6, 3);
   ctx.fill();
 
@@ -206,10 +206,10 @@ export async function generateSharePoster(
   ctx.fillText(displayUrl, width / 2, cardY + 462);
 
   // Footer
-  ctx.fillStyle = "rgba(148, 163, 184, 0.52)";
+  ctx.fillStyle = "rgba(232, 201, 135, 0.52)";
   ctx.font =
-    '400 20px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
-  ctx.fillText("专属代码工坊 · Powered by Cloudflare Workers", width / 2, 1310);
+    '400 20px "Noto Serif SC", "PingFang SC", "Microsoft YaHei", serif';
+  ctx.fillText("星光工坊 · 愿今夜温柔常伴", width / 2, 1310);
 
   return canvas.toDataURL("image/png");
 }
