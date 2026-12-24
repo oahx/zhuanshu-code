@@ -640,7 +640,11 @@ function createLuxuryDecorations(
       roughness: 0.22,
       metalness: 0.72,
     });
-    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+    const hitMat = new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
     disposables.push(bodyGeo, lidGeo, rib1Geo, rib2Geo, hitGeo, bodyMat, ribMat, hitMat);
 
     const body = new THREE.Mesh(bodyGeo, bodyMat);
@@ -1045,7 +1049,11 @@ function createPeaceAppleMesh(): InteractiveAppleHandle {
 
   // Forgiving invisible hit sphere for effortless tapping/clicking on the 3D apple
   const hitGeo = new THREE.SphereGeometry(0.62, 12, 12);
-  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+  const hitMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
   const hitMesh = new THREE.Mesh(hitGeo, hitMat);
   group.add(hitMesh);
 
