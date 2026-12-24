@@ -348,31 +348,219 @@ function createStarTopperMesh(hexColor: number): THREE.Group {
   return group;
 }
 
-function createPeaceAppleMesh(): THREE.Group {
-  const group = new THREE.Group();
+let crunchAudioCtx: AudioContext | null = null;
 
-  // Organic plump apple silhouette via LatheGeometry (dimpled top & bottom)
-  const pts: THREE.Vector2[] = [];
-  const steps = 28;
-  for (let i = 0; i <= steps; i++) {
-    const t = (i / steps) * Math.PI; // 0 (bottom) -> PI (top)
-    const r = Math.sin(t) * (0.34 + 0.065 * Math.sin(t * 2 - 0.35));
-    // Slight inward dimples at poles
-    const dimple = Math.pow(Math.cos(t), 4) * 0.095;
-    const y = -Math.cos(t) * 0.34 + (t < Math.PI / 2 ? dimple : -dimple);
-    pts.push(new THREE.Vector2(Math.max(0.002, r), y));
+function playAppleCrunchSound(biteStage: number) {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!crunchAudioCtx) {
+      crunchAudioCtx = new AudioCtx();
+    }
+    const ctx = crunchAudioCtx;
+    if (ctx.state === "suspended") {
+      void ctx.resume();
+    }
+
+    const now = ctx.currentTime;
+
+    // Synthesize a crisp 2-stage juicy apple bite ("咔嚓!")
+    const triggerCrunchBurst = (offset: number, dur: number, freq: number, vol: number) => {
+      const sampleCount = Math.floor(ctx.sampleRate * dur);
+      const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i++) {
+        const env = Math.pow(1 - i / sampleCount, 1.8);
+        // Add micro-crackle grain for crisp apple cell snap
+        const crackle = Math.random() < 0.18 ? 1.8 : 0.7;
+        data[i] = (Math.random() * 2 - 1) * env * crackle;
+      }
+
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(freq, now + offset);
+      bp.Q.setValueAtTime(1.6, now + offset);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.linearRampToValueAtTime(vol, now + offset + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+
+      src.connect(bp);
+      bp.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(now + offset);
+    };
+
+    const pitchShift = 1 + (biteStage - 1) * 0.08;
+    triggerCrunchBurst(0, 0.085, 2500 * pitchShift, 0.42);
+    triggerCrunchBurst(0.012, 0.095, 760 * pitchShift, 0.3);
+    triggerCrunchBurst(0.048, 0.065, 3200 * pitchShift, 0.24);
+
+    // Magical sparkle bell arpeggio when finishing the last bite
+    if (biteStage >= 4) {
+      const chimeNotes = [1046.5, 1318.5, 1567.98, 2093.0];
+      chimeNotes.forEach((f, idx) => {
+        const t = now + 0.1 + idx * 0.075;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.08, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.6);
+      });
+    }
+  } catch {
+    // Ignore audio context restrictions gracefully
+  }
+}
+
+function buildBittenAppleGeometry(biteStage: number): THREE.BufferGeometry {
+  const uSeg = 48;
+  const vSeg = 30;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+
+  const skinColor = new THREE.Color(0xc81e3a);
+  const skinEdgeColor = new THREE.Color(0xe86b7a);
+  const fleshColor = new THREE.Color(0xfff1cc);
+  const tmpColor = new THREE.Color();
+
+  // Bite spheres carved into the apple cheeks as bites progress
+  const bites: { cx: number; cy: number; cz: number; r: number }[] = [];
+  if (biteStage >= 1) {
+    bites.push({ cx: 0.34, cy: 0.02, cz: 0.16, r: biteStage >= 3 ? 0.33 : 0.27 });
+  }
+  if (biteStage >= 2) {
+    bites.push({ cx: -0.34, cy: -0.02, cz: 0.14, r: biteStage >= 3 ? 0.33 : 0.28 });
+  }
+  if (biteStage >= 3) {
+    bites.push({ cx: 0.0, cy: 0.0, cz: -0.34, r: 0.32 });
+    bites.push({ cx: 0.0, cy: 0.0, cz: 0.35, r: 0.31 });
   }
 
-  const appleGeo = new THREE.LatheGeometry(pts, 40);
+  for (let iv = 0; iv <= vSeg; iv++) {
+    const v = iv / vSeg;
+    const t = v * Math.PI; // 0 (bottom) -> PI (top)
+    const baseR = Math.sin(t) * (0.34 + 0.065 * Math.sin(t * 2 - 0.35));
+    const dimple = Math.pow(Math.cos(t), 4) * 0.095;
+    const baseY = -Math.cos(t) * 0.34 + (t < Math.PI / 2 ? dimple : -dimple);
+
+    for (let iu = 0; iu <= uSeg; iu++) {
+      const u = (iu / uSeg) * Math.PI * 2;
+      let x = Math.cos(u) * baseR;
+      let y = baseY;
+      let z = Math.sin(u) * baseR;
+
+      let bittenAmount = 0;
+
+      for (const b of bites) {
+        const dx = x - b.cx;
+        const dy = y - b.cy;
+        const dz = z - b.cz;
+        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (dist < b.r) {
+          const depth = (b.r - dist) / b.r;
+          // Carve inward cleanly toward the apple core waist
+          const radialLen = Math.max(0.001, Math.sqrt(x * x + z * z));
+          const targetR = Math.max(0.095, radialLen - depth * 0.27);
+          const ratio = targetR / radialLen;
+          x *= ratio;
+          z *= ratio;
+          bittenAmount = Math.max(bittenAmount, Math.min(1, depth * 3.4));
+        }
+      }
+
+      positions.push(x, y, z);
+
+      if (bittenAmount > 0.18) {
+        tmpColor.copy(skinEdgeColor).lerp(fleshColor, Math.min(1, (bittenAmount - 0.18) * 2.2));
+      } else if (bittenAmount > 0.01) {
+        tmpColor.copy(skinColor).lerp(skinEdgeColor, bittenAmount * 4.5);
+      } else {
+        // Subtle natural shading gradient on ruby skin
+        const topLight = 0.85 + Math.sin(t) * 0.15;
+        tmpColor.copy(skinColor).multiplyScalar(topLight);
+      }
+      colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
+    }
+  }
+
+  for (let iv = 0; iv < vSeg; iv++) {
+    for (let iu = 0; iu < uSeg; iu++) {
+      const a = iv * (uSeg + 1) + iu;
+      const b = a + uSeg + 1;
+      indices.push(a, a + 1, b);
+      indices.push(b, a + 1, b + 1);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+interface InteractiveAppleHandle {
+  group: THREE.Group;
+  hitMesh: THREE.Mesh;
+  setStage: (stage: number) => void;
+  dispose: () => void;
+}
+
+function createPeaceAppleMesh(): InteractiveAppleHandle {
+  const group = new THREE.Group();
+
+  // Pre-build 4 bite stages (0: whole, 1: 1 bite, 2: 2 bites, 3: core) for instant zero-stutter biting
+  const stageGeos = [
+    buildBittenAppleGeometry(0),
+    buildBittenAppleGeometry(1),
+    buildBittenAppleGeometry(2),
+    buildBittenAppleGeometry(3),
+  ];
+
   const appleMat = new THREE.MeshStandardMaterial({
-    color: 0xc81e3a,
-    emissive: 0x6e0b1e,
-    emissiveIntensity: 0.72,
-    roughness: 0.22,
-    metalness: 0.18,
+    vertexColors: true,
+    emissive: 0x520a18,
+    emissiveIntensity: 0.48,
+    roughness: 0.24,
+    metalness: 0.12,
   });
-  const appleBody = new THREE.Mesh(appleGeo, appleMat);
+  const appleBody = new THREE.Mesh(stageGeos[0], appleMat);
+  appleBody.name = "appleBody";
   group.add(appleBody);
+
+  // Two cute glossy apple seeds peeking out at the core stage (stage 3)
+  const seedGroup = new THREE.Group();
+  const seedGeo = new THREE.SphereGeometry(0.026, 10, 10);
+  seedGeo.scale(0.65, 1.35, 0.5);
+  const seedMat = new THREE.MeshStandardMaterial({
+    color: 0x3b1e10,
+    roughness: 0.3,
+  });
+  const seed1 = new THREE.Mesh(seedGeo, seedMat);
+  seed1.position.set(0.085, 0.02, 0.055);
+  seed1.rotation.z = -0.3;
+  const seed2 = new THREE.Mesh(seedGeo, seedMat);
+  seed2.position.set(-0.082, -0.03, 0.06);
+  seed2.rotation.z = 0.28;
+  seedGroup.add(seed1, seed2);
+  seedGroup.visible = false;
+  group.add(seedGroup);
 
   // Delicate golden stem
   const stemCurve = new THREE.CatmullRomCurve3([
@@ -396,45 +584,134 @@ function createPeaceAppleMesh(): THREE.Group {
   leafShape.quadraticCurveTo(0.11, 0.11, 0.22, 0.05);
   leafShape.quadraticCurveTo(0.11, -0.05, 0, 0);
   const leafGeo = new THREE.ShapeGeometry(leafShape, 12);
-  const leafMesh = new THREE.Mesh(
-    leafGeo,
-    new THREE.MeshStandardMaterial({
-      color: 0xf7dc94,
-      emissive: 0x8f6620,
-      emissiveIntensity: 0.6,
-      roughness: 0.3,
-      metalness: 0.7,
-      side: THREE.DoubleSide,
-    })
-  );
+  const leafMat = new THREE.MeshStandardMaterial({
+    color: 0xf7dc94,
+    emissive: 0x8f6620,
+    emissiveIntensity: 0.6,
+    roughness: 0.3,
+    metalness: 0.7,
+    side: THREE.DoubleSide,
+  });
+  const leafMesh = new THREE.Mesh(leafGeo, leafMat);
   leafMesh.position.set(0.02, 0.34, 0.01);
   leafMesh.rotation.set(0.25, 0.3, 0.35);
   group.add(leafMesh);
 
   // Subtle champagne halo ring floating around the peace apple
-  const halo = new THREE.Mesh(
-    new THREE.TorusGeometry(0.46, 0.007, 8, 48),
-    new THREE.MeshBasicMaterial({
-      color: 0xffe29a,
-      transparent: true,
-      opacity: 0.42,
-    })
-  );
+  const haloGeo = new THREE.TorusGeometry(0.46, 0.007, 8, 48);
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: 0xffe29a,
+    transparent: true,
+    opacity: 0.42,
+  });
+  const halo = new THREE.Mesh(haloGeo, haloMat);
   halo.rotation.x = Math.PI * 0.46;
   halo.position.y = -0.04;
   halo.name = "appleHalo";
   group.add(halo);
 
-  return group;
+  // Forgiving invisible hit sphere for effortless tapping/clicking on the 3D apple
+  const hitGeo = new THREE.SphereGeometry(0.62, 12, 12);
+  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+  const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+  group.add(hitMesh);
+
+  const setStage = (stage: number) => {
+    const clamped = Math.max(0, Math.min(3, stage));
+    appleBody.geometry = stageGeos[clamped];
+    appleMat.emissiveIntensity = clamped === 0 ? 0.48 : clamped === 3 ? 0.22 : 0.34;
+    seedGroup.visible = clamped === 3;
+    group.visible = stage < 4;
+  };
+
+  const dispose = () => {
+    stageGeos.forEach((g) => g.dispose());
+    appleMat.dispose();
+    seedGeo.dispose();
+    seedMat.dispose();
+    stemGeo.dispose();
+    goldMat.dispose();
+    leafGeo.dispose();
+    leafMat.dispose();
+    haloGeo.dispose();
+    haloMat.dispose();
+    hitGeo.dispose();
+    hitMat.dispose();
+  };
+
+  return { group, hitMesh, setStage, dispose };
 }
 
-function AppleIcon({ className = "h-4 w-4" }: { className?: string }) {
+function BittenAppleSvg({
+  stage = 0,
+  className = "h-5 w-5",
+}: {
+  stage?: number;
+  className?: string;
+}) {
+  if (stage >= 4) {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+        <path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z" />
+      </svg>
+    );
+  }
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M12.7 5.2c.6-1.4 1.9-2.4 3.4-2.5.1 1.4-.5 2.7-1.6 3.5-.8.6-1.9.9-2.9.8-.1-1 .3-1.4 1.1-1.8z" />
-      <path d="M16.8 7.5c-1.8 0-2.9 1-4.1 1-1.2 0-2.5-1-4.2-1C5.6 7.5 3.5 9.9 3.5 13.4c0 3.7 2.5 8 5.2 8 1.2 0 1.9-.7 3.3-.7 1.3 0 2 .7 3.3.7 2.7 0 5.2-4.2 5.2-8 0-3.4-2.1-5.9-3.7-5.9z" />
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <defs>
+        <mask id={`apple-bite-mask-${stage}`}>
+          <rect width="24" height="24" fill="white" />
+          {stage >= 1 && <circle cx="19.5" cy="12.5" r="4.8" fill="black" />}
+          {stage >= 2 && <circle cx="4.5" cy="13" r="4.8" fill="black" />}
+          {stage >= 3 && (
+            <>
+              <circle cx="18.2" cy="13.2" r="5.6" fill="black" />
+              <circle cx="5.8" cy="13.2" r="5.6" fill="black" />
+            </>
+          )}
+        </mask>
+      </defs>
+      {/* Golden leaf */}
+      <path
+        d="M12.7 5.2c.6-1.4 1.9-2.4 3.4-2.5.1 1.4-.5 2.7-1.6 3.5-.8.6-1.9.9-2.9.8-.1-1 .3-1.4 1.1-1.8z"
+        fill="#f5d487"
+      />
+      {/* Creamy inner flesh visible when bitten */}
+      {stage >= 1 && (
+        <path
+          d="M16.4 8.2c-1.6 0-2.6.9-3.7.9-1.1 0-2.3-.9-3.8-.9-2.5 0-4.4 2.1-4.4 5.2 0 3.2 2.2 7 4.6 7 1.1 0 1.7-.6 2.9-.6 1.2 0 1.8.6 2.9.6 2.4 0 4.6-3.7 4.6-7 0-3-1.9-5.2-3.1-5.2z"
+          fill="#fff1cc"
+          mask={`url(#apple-bite-mask-${Math.min(stage, 3)})`}
+        />
+      )}
+      {/* Glossy ruby skin */}
+      <path
+        d="M16.8 7.5c-1.8 0-2.9 1-4.1 1-1.2 0-2.5-1-4.2-1C5.6 7.5 3.5 9.9 3.5 13.4c0 3.7 2.5 8 5.2 8 1.2 0 1.9-.7 3.3-.7 1.3 0 2 .7 3.3.7 2.7 0 5.2-4.2 5.2-8 0-3.4-2.1-5.9-3.7-5.9z"
+        fill="currentColor"
+        mask={`url(#apple-bite-mask-${stage})`}
+      />
+      {stage === 3 && (
+        <>
+          <ellipse cx="10.8" cy="13.5" rx="0.65" ry="1.15" fill="#4a2511" />
+          <ellipse cx="13.2" cy="14" rx="0.65" ry="1.15" fill="#4a2511" />
+        </>
+      )}
     </svg>
   );
+}
+
+const BITE_REACTIONS = [
+  "咔嚓~ 好脆好甜！",
+  "一口平安，二口喜乐",
+  "快吃完啦，只剩苹果核咯",
+  "吃光平安果啦 · 岁岁平安 ✨",
+];
+
+interface BiteToast {
+  id: number;
+  text: string;
+  xPct: number;
+  yPct: number;
 }
 
 export function ChristmasEveTemplate({
@@ -448,8 +725,13 @@ export function ChristmasEveTemplate({
 
   const [lit, setLit] = useState(preview);
   const [letterOpen, setLetterOpen] = useState(false);
-  const [appleAccepted, setAppleAccepted] = useState(false);
+  const [biteStage, setBiteStage] = useState(0);
+  const [toasts, setToasts] = useState<BiteToast[]>([]);
 
+  const biteStageRef = useRef(0);
+  const biteActionRef = useRef<
+    ((target?: "main" | "mini", screenX?: number, screenY?: number) => void) | null
+  >(null);
   const triggerBurstRef = useRef<((ndcX: number, ndcY: number) => void) | null>(
     null
   );
@@ -468,7 +750,9 @@ export function ChristmasEveTemplate({
     if (replayToken > 0 && !preview) {
       setLit(false);
       setLetterOpen(false);
-      setAppleAccepted(false);
+      setBiteStage(0);
+      biteStageRef.current = 0;
+      setToasts([]);
       igniteWaveRef.current = { progress: 0, target: 0 };
     }
   }, [replayToken, preview]);
@@ -797,14 +1081,21 @@ export function ChristmasEveTemplate({
     scene.add(appleRim);
 
     const peaceAppleMain = createPeaceAppleMesh();
-    peaceAppleMain.position.set(2.35, treeBottom + 0.34, 1.45);
-    peaceAppleMain.scale.setScalar(1.22);
-    worldGroup.add(peaceAppleMain);
+    peaceAppleMain.group.position.set(2.35, treeBottom + 0.34, 1.45);
+    peaceAppleMain.group.scale.setScalar(1.26);
+    worldGroup.add(peaceAppleMain.group);
 
     const peaceAppleMini = createPeaceAppleMesh();
-    peaceAppleMini.position.set(-2.15, treeBottom + 0.24, 1.85);
-    peaceAppleMini.scale.setScalar(0.86);
-    worldGroup.add(peaceAppleMini);
+    peaceAppleMini.group.position.set(-2.15, treeBottom + 0.24, 1.85);
+    peaceAppleMini.group.scale.setScalar(0.92);
+    worldGroup.add(peaceAppleMini.group);
+
+    const appleAnim = {
+      mainBounce: 0,
+      miniBounce: 0,
+      regrowTimer: 0,
+      regrowScale: 1,
+    };
 
     // 5. Volumetric Snowfall & Warm Rising Gold Embers
     const snowTotal = preview ? 520 : 950;
@@ -876,8 +1167,19 @@ export function ChristmasEveTemplate({
     });
     scene.add(new THREE.Points(burstGeo, burstMat));
 
+    const crumbPalette = [
+      new THREE.Color("#fff1cc"),
+      new THREE.Color("#ffe599"),
+      new THREE.Color("#e11d48"),
+      new THREE.Color("#fbbf24"),
+    ];
+
     let burstCursor = 0;
-    const spawnBurst = (origin: THREE.Vector3, count = 80) => {
+    const spawnBurst = (
+      origin: THREE.Vector3,
+      count = 80,
+      palette = ornamentCols
+    ) => {
       for (let i = 0; i < count; i++) {
         const idx = (burstCursor + i) % maxBurst;
         const theta = Math.random() * Math.PI * 2;
@@ -887,10 +1189,10 @@ export function ChristmasEveTemplate({
         burstPos[idx * 3 + 1] = origin.y;
         burstPos[idx * 3 + 2] = origin.z;
         burstVel[idx * 3] = Math.sin(phi) * Math.cos(theta) * speed;
-        burstVel[idx * 3 + 1] = Math.cos(phi) * speed * 0.9 + 0.55;
+        burstVel[idx * 3 + 1] = Math.cos(phi) * speed * 0.9 + 0.65;
         burstVel[idx * 3 + 2] = Math.sin(phi) * Math.sin(theta) * speed;
         burstLife[idx] = 1.0;
-        const c = ornamentCols[idx % ornamentCols.length];
+        const c = palette[idx % palette.length];
         burstCol[idx * 3] = c.r;
         burstCol[idx * 3 + 1] = c.g;
         burstCol[idx * 3 + 2] = c.b;
@@ -901,6 +1203,92 @@ export function ChristmasEveTemplate({
     const raycaster = new THREE.Raycaster();
     const clickPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
     const hitPoint = new THREE.Vector3();
+    const appleWorldPos = new THREE.Vector3();
+    const projectedPos = new THREE.Vector3();
+
+    const pushToast = (text: string, xPct: number, yPct: number) => {
+      const id = Date.now() + Math.random();
+      setToasts((prev) => [
+        ...prev.slice(-3),
+        {
+          id,
+          text,
+          xPct: Math.max(18, Math.min(82, xPct)),
+          yPct: Math.max(18, Math.min(76, yPct)),
+        },
+      ]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((item) => item.id !== id));
+      }, 1750);
+    };
+
+    const performAppleBite = (
+      target: "main" | "mini" = "main",
+      screenX?: number,
+      screenY?: number
+    ) => {
+      const current = biteStageRef.current;
+      // If already finished eating, regrow a fresh Peace Apple immediately
+      if (current >= 4) {
+        biteStageRef.current = 0;
+        setBiteStage(0);
+        peaceAppleMain.setStage(0);
+        peaceAppleMini.setStage(0);
+        appleAnim.regrowTimer = 0;
+        appleAnim.regrowScale = 0.05;
+        appleAnim.mainBounce = 1.0;
+        appleAnim.miniBounce = 0.8;
+        peaceAppleMain.group.getWorldPosition(appleWorldPos);
+        spawnBurst(appleWorldPos, 65, ornamentCols);
+        pushToast("新摘了一颗红扑扑的平安果 ✨", 50, 62);
+        return;
+      }
+
+      const next = current + 1;
+      biteStageRef.current = next;
+      setBiteStage(next);
+      peaceAppleMain.setStage(next);
+      peaceAppleMini.setStage(next);
+      playAppleCrunchSound(next);
+
+      const handle = target === "mini" ? peaceAppleMini : peaceAppleMain;
+      handle.group.getWorldPosition(appleWorldPos);
+
+      if (target === "mini") {
+        appleAnim.miniBounce = 1.0;
+        appleAnim.mainBounce = 0.55;
+      } else {
+        appleAnim.mainBounce = 1.0;
+        appleAnim.miniBounce = 0.55;
+      }
+
+      // Splash juicy ivory & ruby crumb particles from the bitten apple
+      spawnBurst(
+        appleWorldPos,
+        next >= 4 ? 130 : 62,
+        next >= 4 ? ornamentCols : crumbPalette
+      );
+
+      // Position floating crunch text right above the bitten apple
+      let xPct = 56;
+      let yPct = 66;
+      if (screenX !== undefined && screenY !== undefined) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        xPct = ((screenX - rect.left) / Math.max(1, rect.width)) * 100;
+        yPct = ((screenY - rect.top) / Math.max(1, rect.height)) * 100 - 6;
+      } else {
+        projectedPos.copy(appleWorldPos).project(camera);
+        xPct = (projectedPos.x * 0.5 + 0.5) * 100;
+        yPct = (-projectedPos.y * 0.5 + 0.5) * 100 - 8;
+      }
+      pushToast(BITE_REACTIONS[next - 1] || BITE_REACTIONS[3], xPct, yPct);
+
+      if (next >= 4) {
+        appleAnim.regrowTimer = 3.2;
+      }
+    };
+
+    biteActionRef.current = performAppleBite;
 
     triggerBurstRef.current = (ndcX: number, ndcY: number) => {
       raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
@@ -931,7 +1319,21 @@ export function ChristmasEveTemplate({
       drag.lastY = e.clientY;
     };
     const onPointerMove = (e: PointerEvent) => {
-      if (!drag.down) return;
+      if (!drag.down) {
+        // Show pointer cursor when hovering over an interactive 3D Peace Apple
+        const rect = renderer.domElement.getBoundingClientRect();
+        const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+        const hoveringApple =
+          biteStageRef.current < 4 &&
+          raycaster.intersectObjects(
+            [peaceAppleMain.hitMesh, peaceAppleMini.hitMesh],
+            false
+          ).length > 0;
+        renderer.domElement.style.cursor = hoveringApple ? "pointer" : "grab";
+        return;
+      }
       const dx = e.clientX - drag.lastX;
       const dy = e.clientY - drag.lastY;
       if (
@@ -951,7 +1353,22 @@ export function ChristmasEveTemplate({
         const rect = renderer.domElement.getBoundingClientRect();
         const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-        triggerBurstRef.current?.(ndcX, ndcY);
+        raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+
+        const hits =
+          biteStageRef.current < 4
+            ? raycaster.intersectObjects(
+                [peaceAppleMain.hitMesh, peaceAppleMini.hitMesh],
+                false
+              )
+            : [];
+
+        if (hits.length > 0) {
+          const hitMini = hits[0].object === peaceAppleMini.hitMesh;
+          performAppleBite(hitMini ? "mini" : "main", e.clientX, e.clientY);
+        } else {
+          triggerBurstRef.current?.(ndcX, ndcY);
+        }
       }
       drag.down = false;
     };
@@ -1022,13 +1439,44 @@ export function ChristmasEveTemplate({
       if (r1) r1.rotation.z = elapsed * 0.7;
       if (r2) r2.rotation.z = -elapsed * 0.52;
 
-      // Gentle levitation & shimmer on the 3D 平安果
-      peaceAppleMain.rotation.y = elapsed * 0.55;
-      peaceAppleMain.position.y =
-        treeBottom + 0.34 + Math.sin(elapsed * 1.6) * 0.08;
-      peaceAppleMini.rotation.y = -elapsed * 0.48 + 1.2;
-      peaceAppleMini.position.y =
-        treeBottom + 0.24 + Math.cos(elapsed * 1.45 + 0.6) * 0.065;
+      // Gentle levitation, juicy bite squash-bounce & automatic regrow on the 3D 平安果
+      if (appleAnim.regrowTimer > 0) {
+        appleAnim.regrowTimer -= dt;
+        if (appleAnim.regrowTimer <= 0 && biteStageRef.current >= 4) {
+          biteStageRef.current = 0;
+          setBiteStage(0);
+          peaceAppleMain.setStage(0);
+          peaceAppleMini.setStage(0);
+          appleAnim.regrowScale = 0.05;
+          appleAnim.mainBounce = 0.7;
+          peaceAppleMain.group.getWorldPosition(appleWorldPos);
+          spawnBurst(appleWorldPos, 45, ornamentCols);
+        }
+      }
+      appleAnim.regrowScale += (1 - appleAnim.regrowScale) * Math.min(1, dt * 6);
+      appleAnim.mainBounce = Math.max(0, appleAnim.mainBounce - dt * 3.2);
+      appleAnim.miniBounce = Math.max(0, appleAnim.miniBounce - dt * 3.2);
+
+      const mainSquash = 1 + Math.sin(appleAnim.mainBounce * Math.PI * 3) * 0.24 * appleAnim.mainBounce;
+      const miniSquash = 1 + Math.sin(appleAnim.miniBounce * Math.PI * 3) * 0.24 * appleAnim.miniBounce;
+
+      peaceAppleMain.group.rotation.y = elapsed * 0.55;
+      peaceAppleMain.group.position.y =
+        treeBottom + 0.34 + Math.sin(elapsed * 1.6) * 0.08 + appleAnim.mainBounce * 0.16;
+      peaceAppleMain.group.scale.set(
+        1.26 * appleAnim.regrowScale * mainSquash,
+        1.26 * appleAnim.regrowScale * (2 - mainSquash),
+        1.26 * appleAnim.regrowScale * mainSquash
+      );
+
+      peaceAppleMini.group.rotation.y = -elapsed * 0.48 + 1.2;
+      peaceAppleMini.group.position.y =
+        treeBottom + 0.24 + Math.cos(elapsed * 1.45 + 0.6) * 0.065 + appleAnim.miniBounce * 0.14;
+      peaceAppleMini.group.scale.set(
+        0.92 * appleAnim.regrowScale * miniSquash,
+        0.92 * appleAnim.regrowScale * (2 - miniSquash),
+        0.92 * appleAnim.regrowScale * miniSquash
+      );
 
       bgStars.rotation.y = elapsed * 0.015;
 
@@ -1071,7 +1519,10 @@ export function ChristmasEveTemplate({
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       triggerBurstRef.current = null;
+      biteActionRef.current = null;
 
+      peaceAppleMain.dispose();
+      peaceAppleMini.dispose();
       discTex.dispose();
       skyMesh.geometry.dispose();
       (skyMesh.material as THREE.Material).dispose();
@@ -1164,21 +1615,65 @@ export function ChristmasEveTemplate({
         )}
       </AnimatePresence>
 
-      {/* Stage 2: Compact Top-Left Envelope & Peace Apple Trigger */}
+      {/* Floating Juicy Bite Reaction Bubbles ("咔嚓~ 好脆好甜！") */}
+      <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+        <AnimatePresence>
+          {toasts.map((t) => (
+            <motion.div
+              key={t.id}
+              initial={{ opacity: 0, y: 12, scale: 0.78 }}
+              animate={{ opacity: 1, y: -26, scale: 1 }}
+              exit={{ opacity: 0, y: -52, scale: 0.9 }}
+              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              style={{ left: `${t.xPct}%`, top: `${t.yPct}%` }}
+              className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-[#e8c987]/50 bg-[#0b101d]/85 px-4 py-1.5 font-serif-editorial text-xs font-medium tracking-wider text-[#FFF5DC] shadow-[0_6px_24px_rgba(0,0,0,0.55),0_0_16px_rgba(244,63,94,0.28)] backdrop-blur-md sm:text-sm"
+            >
+              {t.text}
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
+
+      {/* Stage 2: Compact Top-Left Interactive Peace Apple + Letter Controls */}
       <AnimatePresence>
         {lit && !letterOpen && !preview && (
-          <motion.button
-            type="button"
+          <motion.div
             initial={{ opacity: 0, x: -12 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -12 }}
-            onClick={() => setLetterOpen(true)}
-            className="absolute left-4 top-4 z-30 inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#e8c987]/45 bg-[#0a101d]/82 px-4 py-2 text-xs font-medium tracking-wider text-[#FFF4DA] shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md transition hover:border-[#f5dca2]/80 hover:bg-[#131d31] active:scale-[0.97]"
+            className="absolute left-3.5 top-3.5 z-30 flex flex-wrap items-center gap-2"
           >
-            <AppleIcon className="h-4 w-4 text-rose-400 drop-shadow-[0_0_8px_rgba(251,113,133,0.65)]" />
-            <span>收下平安果 · 读信</span>
-            <EnvelopeSimple size={14} className="text-[#e8c987]" />
-          </motion.button>
+            <button
+              type="button"
+              onClick={() => biteActionRef.current?.("main")}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-rose-400/45 bg-[#160b12]/82 px-3.5 py-1.5 text-xs font-medium tracking-wider text-[#FFE8EE] shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md transition hover:border-rose-300/80 hover:bg-[#23101b] active:scale-[0.95]"
+            >
+              <BittenAppleSvg
+                stage={biteStage}
+                className="h-4 w-4 text-rose-400 drop-shadow-[0_0_8px_rgba(251,113,133,0.65)]"
+              />
+              <span>
+                {biteStage === 0
+                  ? "咬一口平安果"
+                  : biteStage === 1
+                    ? "再咬一口 (3/4)"
+                    : biteStage === 2
+                      ? "咬第三口 (2/4)"
+                      : biteStage === 3
+                        ? "吃掉最后一口"
+                        : "再摘一颗平安果"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setLetterOpen(true)}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#e8c987]/45 bg-[#0a101d]/82 px-3.5 py-1.5 text-xs font-medium tracking-wider text-[#FFF4DA] shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md transition hover:border-[#f5dca2]/80 hover:bg-[#131d31] active:scale-[0.95]"
+            >
+              <EnvelopeSimple size={15} className="text-[#e8c987]" />
+              <span>读平安夜信</span>
+            </button>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -1218,34 +1713,46 @@ export function ChristmasEveTemplate({
                 </span>
               </div>
 
-              {/* Luminous Ruby-Gold 平安果 Gift Emblem */}
+              {/* Interactive Progressive-Bite 平安果 Card inside Letter */}
               <div className="mt-4 flex items-center gap-3.5 rounded-xl border border-rose-400/25 bg-gradient-to-r from-rose-950/45 via-[#181218]/65 to-amber-950/35 px-4 py-3">
-                <div className="animate-float-gentle flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#e8c987]/40 bg-gradient-to-br from-rose-500/85 via-rose-600/80 to-rose-900 text-[#fff5e1] shadow-[0_0_24px_rgba(244,63,94,0.45)]">
-                  <AppleIcon className="h-5 w-5" />
-                </div>
+                <button
+                  type="button"
+                  onClick={() => biteActionRef.current?.("main")}
+                  className="animate-float-gentle flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#e8c987]/40 bg-gradient-to-br from-rose-950/90 via-[#2a0c16] to-amber-950/80 text-rose-500 shadow-[0_0_24px_rgba(244,63,94,0.4)] transition hover:scale-105 active:scale-90"
+                  aria-label="咬一口平安果"
+                >
+                  <BittenAppleSvg stage={biteStage} className="h-7 w-7" />
+                </button>
                 <div className="min-w-0 flex-1">
                   <p className="font-serif-editorial text-sm font-semibold text-[#FFF4DA]">
-                    送你一颗平安夜红苹果
+                    {biteStage === 0
+                      ? "送你一颗平安夜红苹果"
+                      : biteStage < 4
+                        ? `正在品尝平安果（已咬 ${biteStage} 口）`
+                        : "平安果吃光啦 · 岁岁平安 ✨"}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[#e8d5ad]/80">
-                    {appleAccepted
-                      ? "已收下这份祝福 · 愿你岁岁平安，喜乐常伴 ✨"
-                      : "平平安安，顺遂无忧，今晚也要做个甜梦"}
+                    {biteStage === 0
+                      ? "点一下苹果咬一口，听听清脆的咔嚓声"
+                      : BITE_REACTIONS[Math.min(biteStage - 1, 3)]}
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    setAppleAccepted(true);
-                    triggerBurstRef.current?.(0, 0.15);
-                  }}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
-                    appleAccepted
+                  onClick={() => biteActionRef.current?.("main")}
+                  className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition active:scale-95 ${
+                    biteStage >= 4
                       ? "border border-[#e8c987]/40 bg-[#e8c987]/18 text-[#f5dca2]"
-                      : "bg-gradient-to-r from-rose-500 to-amber-500 text-white shadow-md hover:brightness-110 active:scale-95"
+                      : "bg-gradient-to-r from-rose-500 to-amber-500 text-white shadow-md hover:brightness-110"
                   }`}
                 >
-                  {appleAccepted ? "已收下" : "收下平安果"}
+                  {biteStage === 0
+                    ? "咬一口"
+                    : biteStage < 3
+                      ? "再咬一口"
+                      : biteStage === 3
+                        ? "吃最后一口"
+                        : "再摘一颗"}
                 </button>
               </div>
 
