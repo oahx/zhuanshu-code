@@ -1133,7 +1133,7 @@ export function ChristmasEveTemplate({
         </h1>
         {!preview && config.recipient && (
           <p className="mt-1.5 text-xs tracking-[0.18em] text-[#e8d5ad]/80">
-            TO {config.recipient} · 拖拽可 360° 观赏 · 轻点夜空放星光
+            TO {config.recipient}
           </p>
         )}
       </div>
