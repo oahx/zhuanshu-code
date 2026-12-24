@@ -23,15 +23,17 @@
     {
       "binding": "DB",
       "database_name": "zhuanshu-code-db",
+      "database_id": "d6b880b2-98b9-46dd-8718-93e6fda3f99b",
       "migrations_dir": "migrations"
     }
   ],
   "kv_namespaces": [
     {
-      "binding": "CACHE"
+      "binding": "CACHE",
+      "id": "3f63e47d6ed54443a252f580f955c074"
     }
   ],
   "vars": {
-    "APP_NAME": "专属代码 · 浪漫互动工坊"
+    "APP_NAME": "星光工坊 · 平安夜与浪漫互动礼物"
   }
 }
