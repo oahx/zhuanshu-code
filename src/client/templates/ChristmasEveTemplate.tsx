@@ -145,7 +145,7 @@ const TREE_VERTEX_SHADER = /* glsl */ `
     gl_PointSize = clamp(sizeScale * uPixelRatio * (18.0 / max(3.5, -mvPosition.z)), 1.4, 34.0);
 
     // Carefully controlled per-kind radiance so foliage keeps rich gold/pine contrast and never blows out to white
-    float baseAlpha = 0.26;
+    float baseAlpha = 0.33;
     vec3 col = color * litFactor;
 
     if (aKind > 0.5 && aKind < 1.5) {
@@ -284,6 +284,344 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     gl_FragColor = vec4(col, 1.0);
   }
 `;
+
+function createCandyCaneTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 128;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#fff7eb";
+  ctx.fillRect(0, 0, 64, 128);
+  ctx.fillStyle = "#dc2638";
+  for (let y = -64; y < 192; y += 26) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(64, y + 32);
+    ctx.lineTo(64, y + 44);
+    ctx.lineTo(0, y + 12);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 3);
+  return tex;
+}
+
+interface LuxuryDecorationsHandle {
+  group: THREE.Group;
+  update: (elapsed: number) => void;
+  dispose: () => void;
+}
+
+function createLuxuryDecorations(
+  treeBottom: number,
+  treeHeight: number,
+  themeVariant: string
+): LuxuryDecorationsHandle {
+  const group = new THREE.Group();
+  const disposables: { dispose: () => void }[] = [];
+  const swayingBells: { mesh: THREE.Object3D; phase: number; baseRotZ: number }[] = [];
+  const spinningStars: { mesh: THREE.Object3D; phase: number }[] = [];
+
+  const baublePalette =
+    themeVariant === "aurora"
+      ? ["#e0f2fe", "#38bdf8", "#818cf8", "#34d399", "#fde68a"]
+      : themeVariant === "ruby"
+        ? ["#e11d48", "#f59e0b", "#fff1f2", "#be123c", "#fde047"]
+        : ["#d92646", "#e6b34d", "#15805a", "#fff2d6", "#e5889e", "#c81e3a"];
+
+  // 1. 46 Glossy Metallic 3D Christmas Baubles + Golden Caps (InstancedMesh)
+  const baubleCount = 46;
+  const baubleGeo = new THREE.SphereGeometry(1, 20, 16);
+  const baubleMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.16,
+    metalness: 0.58,
+    emissive: 0x261208,
+    emissiveIntensity: 0.24,
+  });
+  const baubleInst = new THREE.InstancedMesh(baubleGeo, baubleMat, baubleCount);
+
+  const capGeo = new THREE.CylinderGeometry(0.24, 0.3, 0.26, 10);
+  const capMat = new THREE.MeshStandardMaterial({
+    color: 0xf3d485,
+    roughness: 0.28,
+    metalness: 0.82,
+    emissive: 0x6b4d12,
+    emissiveIntensity: 0.3,
+  });
+  const capInst = new THREE.InstancedMesh(capGeo, capMat, baubleCount);
+  disposables.push(baubleGeo, baubleMat, capGeo, capMat);
+
+  const dummy = new THREE.Object3D();
+  const tmpCol = new THREE.Color();
+
+  for (let i = 0; i < baubleCount; i++) {
+    const u = 0.08 + (i / baubleCount) * 0.79;
+    const angle = i * 2.3999632 + 0.5;
+    const coneR = Math.pow(1 - u, 0.9) * 2.98;
+    const tierFrac = ((1 - u) * 7.5) % 1;
+    const tierFlare = 0.78 + 0.3 * Math.pow(tierFrac, 0.7);
+    const r = coneR * tierFlare * 0.96;
+    const rad = 0.115 + (i % 4) * 0.024;
+    const x = Math.cos(angle) * r;
+    const y = treeBottom + u * treeHeight;
+    const z = Math.sin(angle) * r;
+
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, angle, 0);
+    dummy.scale.setScalar(rad);
+    dummy.updateMatrix();
+    baubleInst.setMatrixAt(i, dummy.matrix);
+
+    tmpCol.set(baublePalette[i % baublePalette.length]);
+    baubleInst.setColorAt(i, tmpCol);
+
+    dummy.position.set(x, y + rad * 0.98, z);
+    dummy.scale.setScalar(rad);
+    dummy.updateMatrix();
+    capInst.setMatrixAt(i, dummy.matrix);
+  }
+  baubleInst.instanceMatrix.needsUpdate = true;
+  if (baubleInst.instanceColor) baubleInst.instanceColor.needsUpdate = true;
+  capInst.instanceMatrix.needsUpdate = true;
+  group.add(baubleInst, capInst);
+
+  // 2. Draped Pearl-Gold Swag Garlands (5 cascading scalloped tiers)
+  const pearlPoints: { x: number; y: number; z: number; s: number }[] = [];
+  const swagTiers = [0.16, 0.31, 0.46, 0.61, 0.75];
+  swagTiers.forEach((u, tierIdx) => {
+    const lobes = 5 + (tierIdx < 2 ? 1 : 0);
+    const beadsInTier = Math.round(58 - tierIdx * 8);
+    const baseR = Math.pow(1 - u, 0.9) * 3.08;
+    const baseY = treeBottom + u * treeHeight;
+    for (let k = 0; k < beadsInTier; k++) {
+      const a = (k / beadsInTier) * Math.PI * 2 + tierIdx * 0.6;
+      const dip = Math.abs(Math.sin(a * lobes * 0.5));
+      const y = baseY - dip * (0.28 - tierIdx * 0.03);
+      const r = baseR + dip * 0.14;
+      pearlPoints.push({
+        x: Math.cos(a) * r,
+        y,
+        z: Math.sin(a) * r,
+        s: k % 4 === 0 ? 0.052 : 0.034,
+      });
+    }
+  });
+  const pearlGeo = new THREE.SphereGeometry(1, 10, 8);
+  const pearlMat = new THREE.MeshStandardMaterial({
+    color: themeVariant === "aurora" ? 0xe0f2fe : 0xffe8b0,
+    emissive: themeVariant === "aurora" ? 0x38bdf8 : 0xb58124,
+    emissiveIntensity: 0.48,
+    roughness: 0.22,
+    metalness: 0.68,
+  });
+  const pearlInst = new THREE.InstancedMesh(pearlGeo, pearlMat, pearlPoints.length);
+  disposables.push(pearlGeo, pearlMat);
+  pearlPoints.forEach((pt, idx) => {
+    dummy.position.set(pt.x, pt.y, pt.z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(pt.s);
+    dummy.updateMatrix();
+    pearlInst.setMatrixAt(idx, dummy.matrix);
+  });
+  pearlInst.instanceMatrix.needsUpdate = true;
+  group.add(pearlInst);
+
+  // 3. 12 Classic 3D Red-and-Cream Striped Candy Canes
+  const caneCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -0.26, 0),
+    new THREE.Vector3(0, 0.06, 0),
+    new THREE.Vector3(0.02, 0.18, 0),
+    new THREE.Vector3(0.09, 0.23, 0),
+    new THREE.Vector3(0.16, 0.18, 0),
+    new THREE.Vector3(0.17, 0.1, 0),
+  ]);
+  const caneGeo = new THREE.TubeGeometry(caneCurve, 22, 0.032, 10, false);
+  const caneTex = createCandyCaneTexture();
+  const caneMat = new THREE.MeshStandardMaterial({
+    map: caneTex,
+    roughness: 0.25,
+    metalness: 0.08,
+    emissive: 0x3a0e14,
+    emissiveIntensity: 0.26,
+  });
+  disposables.push(caneGeo, caneTex, caneMat);
+
+  for (let i = 0; i < 12; i++) {
+    const u = 0.14 + (i / 12) * 0.58;
+    const angle = i * 2.65 + 1.1;
+    const r = Math.pow(1 - u, 0.9) * 3.02;
+    const cane = new THREE.Mesh(caneGeo, caneMat);
+    cane.position.set(
+      Math.cos(angle) * r,
+      treeBottom + u * treeHeight,
+      Math.sin(angle) * r
+    );
+    cane.rotation.set(0.14, -angle + Math.PI / 2, (i % 2 === 0 ? 1 : -1) * 0.26);
+    cane.scale.setScalar(0.95 + (i % 3) * 0.12);
+    group.add(cane);
+  }
+
+  // 4. 10 Gleaming 3D Golden Christmas Bells (with subtle swaying motion)
+  const bellProfile = [
+    new THREE.Vector2(0.01, 0.16),
+    new THREE.Vector2(0.075, 0.12),
+    new THREE.Vector2(0.095, 0.02),
+    new THREE.Vector2(0.135, -0.11),
+    new THREE.Vector2(0.155, -0.15),
+    new THREE.Vector2(0.125, -0.15),
+  ];
+  const bellGeo = new THREE.LatheGeometry(bellProfile, 18);
+  const clapperGeo = new THREE.SphereGeometry(0.038, 10, 8);
+  const bellMat = new THREE.MeshStandardMaterial({
+    color: 0xf7d683,
+    emissive: 0x8c5e14,
+    emissiveIntensity: 0.42,
+    roughness: 0.2,
+    metalness: 0.85,
+  });
+  disposables.push(bellGeo, clapperGeo, bellMat);
+
+  for (let i = 0; i < 10; i++) {
+    const u = 0.2 + (i / 10) * 0.56;
+    const angle = i * 2.15 + 2.2;
+    const r = Math.pow(1 - u, 0.9) * 3.04;
+    const bellPivot = new THREE.Group();
+    const bellMesh = new THREE.Mesh(bellGeo, bellMat);
+    const clapper = new THREE.Mesh(clapperGeo, bellMat);
+    clapper.position.y = -0.15;
+    bellPivot.add(bellMesh, clapper);
+    bellPivot.position.set(
+      Math.cos(angle) * r,
+      treeBottom + u * treeHeight,
+      Math.sin(angle) * r
+    );
+    const baseRotZ = (i % 2 === 0 ? 1 : -1) * 0.12;
+    bellPivot.rotation.set(0.08, -angle, baseRotZ);
+    group.add(bellPivot);
+    swayingBells.push({ mesh: bellPivot, phase: i * 1.1, baseRotZ });
+  }
+
+  // 5. 8 Delicate Spinning Crystal-Gold Filigree Stars along upper boughs
+  const miniStarShape = new THREE.Shape();
+  for (let i = 0; i < 12; i++) {
+    const rad = i % 2 === 0 ? 0.16 : 0.065;
+    const a = (i * Math.PI) / 6;
+    const sx = Math.cos(a) * rad;
+    const sy = Math.sin(a) * rad;
+    if (i === 0) miniStarShape.moveTo(sx, sy);
+    else miniStarShape.lineTo(sx, sy);
+  }
+  miniStarShape.closePath();
+  const miniStarGeo = new THREE.ExtrudeGeometry(miniStarShape, {
+    depth: 0.025,
+    bevelEnabled: false,
+  });
+  miniStarGeo.center();
+  const miniStarMat = new THREE.MeshStandardMaterial({
+    color: themeVariant === "aurora" ? 0xe0f2fe : 0xfff0c2,
+    emissive: themeVariant === "aurora" ? 0x38bdf8 : 0xc69232,
+    emissiveIntensity: 0.62,
+    roughness: 0.2,
+    metalness: 0.75,
+  });
+  disposables.push(miniStarGeo, miniStarMat);
+
+  for (let i = 0; i < 8; i++) {
+    const u = 0.34 + (i / 8) * 0.52;
+    const angle = i * 2.4 + 0.3;
+    const r = Math.pow(1 - u, 0.9) * 3.08;
+    const st = new THREE.Mesh(miniStarGeo, miniStarMat);
+    st.position.set(
+      Math.cos(angle) * r,
+      treeBottom + u * treeHeight,
+      Math.sin(angle) * r
+    );
+    group.add(st);
+    spinningStars.push({ mesh: st, phase: i * 0.9 });
+  }
+
+  // 6. 6 Wrapped Luxury Gift Boxes Around the Tree Base (positioned clear of the 2 Peace Apples)
+  const giftSpecs: {
+    x: number;
+    z: number;
+    w: number;
+    h: number;
+    d: number;
+    rotY: number;
+    boxCol: number;
+    ribCol: number;
+  }[] = [
+    { x: -0.92, z: 2.38, w: 0.72, h: 0.56, d: 0.72, rotY: 0.35, boxCol: 0x8f1530, ribCol: 0xf3d485 },
+    { x: 0.98, z: 2.42, w: 0.64, h: 0.68, d: 0.62, rotY: -0.28, boxCol: 0x162b4d, ribCol: 0xf5d78c },
+    { x: 2.75, z: -0.45, w: 0.78, h: 0.52, d: 0.68, rotY: 0.55, boxCol: 0x134e3a, ribCol: 0xf2cf7e },
+    { x: -2.68, z: 0.12, w: 0.68, h: 0.62, d: 0.68, rotY: -0.48, boxCol: 0xf3e8d2, ribCol: 0xc81e3a },
+    { x: 1.48, z: -2.28, w: 0.74, h: 0.58, d: 0.7, rotY: 0.22, boxCol: 0xc9963a, ribCol: 0x9f1239 },
+    { x: -1.42, z: -2.18, w: 0.66, h: 0.52, d: 0.66, rotY: -0.62, boxCol: 0x6b1429, ribCol: 0xf5d78c },
+  ];
+
+  const bowLoopGeo = new THREE.TorusGeometry(0.11, 0.028, 8, 20);
+  disposables.push(bowLoopGeo);
+
+  for (const g of giftSpecs) {
+    const giftGroup = new THREE.Group();
+    const bodyGeo = new THREE.BoxGeometry(g.w, g.h, g.d);
+    const lidGeo = new THREE.BoxGeometry(g.w + 0.05, 0.11, g.d + 0.05);
+    const rib1Geo = new THREE.BoxGeometry(g.w + 0.065, g.h + 0.03, 0.095);
+    const rib2Geo = new THREE.BoxGeometry(0.095, g.h + 0.03, g.d + 0.065);
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: g.boxCol,
+      emissive: g.boxCol,
+      emissiveIntensity: 0.16,
+      roughness: 0.36,
+      metalness: 0.15,
+    });
+    const ribMat = new THREE.MeshStandardMaterial({
+      color: g.ribCol,
+      emissive: g.ribCol,
+      emissiveIntensity: 0.28,
+      roughness: 0.22,
+      metalness: 0.72,
+    });
+    disposables.push(bodyGeo, lidGeo, rib1Geo, rib2Geo, bodyMat, ribMat);
+
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    const lid = new THREE.Mesh(lidGeo, bodyMat);
+    lid.position.y = g.h * 0.5 - 0.02;
+    const rib1 = new THREE.Mesh(rib1Geo, ribMat);
+    const rib2 = new THREE.Mesh(rib2Geo, ribMat);
+
+    const bow1 = new THREE.Mesh(bowLoopGeo, ribMat);
+    bow1.position.set(-0.08, g.h * 0.5 + 0.1, 0);
+    bow1.rotation.set(0.3, 0.25, 0.45);
+    const bow2 = new THREE.Mesh(bowLoopGeo, ribMat);
+    bow2.position.set(0.08, g.h * 0.5 + 0.1, 0);
+    bow2.rotation.set(0.3, -0.25, -0.45);
+
+    giftGroup.add(body, lid, rib1, rib2, bow1, bow2);
+    giftGroup.position.set(g.x, treeBottom + g.h * 0.5 - 0.16, g.z);
+    giftGroup.rotation.y = g.rotY;
+    group.add(giftGroup);
+  }
+
+  const update = (elapsed: number) => {
+    for (const b of swayingBells) {
+      b.mesh.rotation.z = b.baseRotZ + Math.sin(elapsed * 1.9 + b.phase) * 0.09;
+    }
+    for (const s of spinningStars) {
+      s.mesh.rotation.y = elapsed * 1.15 + s.phase;
+    }
+  };
+
+  const dispose = () => {
+    disposables.forEach((d) => d.dispose());
+  };
+
+  return { group, update, dispose };
+}
 
 function createStarTopperMesh(hexColor: number): THREE.Group {
   const group = new THREE.Group();
@@ -785,9 +1123,9 @@ export function ChristmasEveTemplate({
       const isPortrait = aspect < 0.85;
       camera.fov = isPortrait ? 44 : 38;
       camera.aspect = aspect;
-      // Generous cinema framing so full tree + topper + base reflections + bottom text all breathe cleanly
-      camera.position.set(0, 1.05, isPortrait ? 17.6 : 15.6);
-      camera.lookAt(0, -0.25, 0);
+      // Generous cinema framing so full tree + topper + gift boxes + bottom text all breathe cleanly
+      camera.position.set(0, 1.15, isPortrait ? 18.2 : 16.8);
+      camera.lookAt(0, -0.38, 0);
       camera.updateProjectionMatrix();
     };
     updateCameraFrame();
@@ -854,9 +1192,9 @@ export function ChristmasEveTemplate({
     skyMesh.renderOrder = -10;
     scene.add(skyMesh);
 
-    // Master rotating world root elevated slightly so bottom title sits on dark starry night
+    // Master rotating world root elevated slightly so gift boxes & apples sit cleanly above bottom title
     const worldGroup = new THREE.Group();
-    worldGroup.position.y = 0.45;
+    worldGroup.position.y = 0.62;
     scene.add(worldGroup);
 
     // 2. Distant Crisp Starfield Dome (soft circular stars)
@@ -1070,15 +1408,28 @@ export function ChristmasEveTemplate({
     topper.position.set(0, treeBottom + treeHeight + 0.38, 0);
     worldGroup.add(topper);
 
-    // 4b. Warm Studio Lighting + Sculpted 3D Ruby-Gold 平安果 (Peace Apples) at the tree base
-    const appleAmb = new THREE.AmbientLight(0xffe8c2, 0.85);
+    // 4b. Warm Studio Lighting + Sculpted 3D Luxury Decorations + Ruby-Gold 平安果
+    const appleAmb = new THREE.AmbientLight(0xffe8c2, 0.95);
     scene.add(appleAmb);
-    const appleKey = new THREE.PointLight(0xffcf7a, 4.2, 16, 1.5);
-    appleKey.position.set(2.8, 0.2, 5.2);
+    const keyDir = new THREE.DirectionalLight(0xfff1d6, 1.55);
+    keyDir.position.set(4.5, 7.5, 8.2);
+    scene.add(keyDir);
+    const rimDir = new THREE.DirectionalLight(0x93c5fd, 0.72);
+    rimDir.position.set(-6.0, 3.8, -5.5);
+    scene.add(rimDir);
+    const appleKey = new THREE.PointLight(0xffcf7a, 4.4, 18, 1.45);
+    appleKey.position.set(2.8, 0.4, 5.4);
     scene.add(appleKey);
-    const appleRim = new THREE.PointLight(0xff5e7e, 2.4, 12, 1.6);
-    appleRim.position.set(-3.2, -1.2, 3.6);
+    const appleRim = new THREE.PointLight(0xff5e7e, 2.5, 14, 1.55);
+    appleRim.position.set(-3.4, -1.0, 4.0);
     scene.add(appleRim);
+
+    const luxuryDecor = createLuxuryDecorations(
+      treeBottom,
+      treeHeight,
+      config.themeVariant || "champagne"
+    );
+    worldGroup.add(luxuryDecor.group);
 
     const peaceAppleMain = createPeaceAppleMesh();
     peaceAppleMain.group.position.set(2.35, treeBottom + 0.34, 1.45);
@@ -1439,6 +1790,8 @@ export function ChristmasEveTemplate({
       if (r1) r1.rotation.z = elapsed * 0.7;
       if (r2) r2.rotation.z = -elapsed * 0.52;
 
+      luxuryDecor.update(elapsed);
+
       // Gentle levitation, juicy bite squash-bounce & automatic regrow on the 3D 平安果
       if (appleAnim.regrowTimer > 0) {
         appleAnim.regrowTimer -= dt;
@@ -1521,6 +1874,7 @@ export function ChristmasEveTemplate({
       triggerBurstRef.current = null;
       biteActionRef.current = null;
 
+      luxuryDecor.dispose();
       peaceAppleMain.dispose();
       peaceAppleMini.dispose();
       discTex.dispose();
