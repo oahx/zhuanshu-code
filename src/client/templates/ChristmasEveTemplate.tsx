@@ -2353,13 +2353,6 @@ export function ChristmasEveTemplate({
                         </span>
                       </div>
                     </motion.div>
-
-                    {/* Gentle Bottom Hint */}
-                    <div className="pointer-events-none absolute inset-x-0 bottom-4 text-center">
-                      <span className="font-serif-editorial text-[11px] tracking-[0.24em] text-[#e8c987]/80">
-                        轻触火漆印章拆封
-                      </span>
-                    </div>
                   </div>
                 </motion.div>
               ) : (
@@ -2476,7 +2469,7 @@ export function ChristmasEveTemplate({
                       ))}
                     </div>
 
-                    {/* Artisanal Signature + Mini Interactive Peace-Apple Wax Stamp */}
+                    {/* Pure Artisanal Signature */}
                     <motion.footer
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
@@ -2484,27 +2477,8 @@ export function ChristmasEveTemplate({
                         duration: 0.5,
                         delay: 0.24 + paragraphs.length * 0.18,
                       }}
-                      className="relative z-10 mt-7 flex items-end justify-between gap-4 border-t border-[#b98d44]/22 pt-4"
+                      className="relative z-10 mt-7 flex justify-end border-t border-[#b98d44]/22 pt-4"
                     >
-                      <button
-                        type="button"
-                        onClick={() => biteActionRef.current?.("main")}
-                        title="点击咬一口平安果"
-                        className="group inline-flex items-center gap-2 rounded-full border border-[#a62639]/25 bg-[#a62639]/[0.07] px-3 py-1.5 text-left transition hover:bg-[#a62639]/14 active:scale-95"
-                      >
-                        <BittenAppleSvg
-                          stage={biteStage}
-                          className="h-5 w-5 shrink-0 text-[#b81d38] transition group-hover:scale-110"
-                        />
-                        <span className="font-serif-editorial text-[11px] font-medium text-[#7d2232]">
-                          {biteStage === 0
-                            ? "附赠平安果 · 点我咬一口"
-                            : biteStage < 4
-                              ? `已咬 ${biteStage} 口 · 咔嚓`
-                              : "平安果吃光啦 ✨"}
-                        </span>
-                      </button>
-
                       <div className="text-right">
                         {config.sender && (
                           <p className="font-serif-editorial text-sm font-semibold tracking-wider text-[#2A1C15]">
