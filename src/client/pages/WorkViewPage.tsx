@@ -5,13 +5,11 @@ import {
   Gift,
   MusicNotes,
   MusicNotesSimple,
-  QrCode,
 } from "@phosphor-icons/react";
 import { getTemplateById } from "../../shared/templates";
 import type { TemplateId, WorkRecord } from "../../shared/types";
 import { fetchWork, unlockWork } from "../lib/api";
 import { BgmPlayer } from "../lib/audio";
-import { PosterModal } from "../components/PosterModal";
 import { AmbientCanvas } from "../components/AmbientCanvas";
 import { TemplateRenderer } from "../templates/TemplateRenderer";
 
@@ -67,7 +65,6 @@ export function WorkViewPage({ demoMode = false }: Props) {
       : false
   );
   const [musicOn, setMusicOn] = useState(false);
-  const [posterOpen, setPosterOpen] = useState(false);
   const [replayToken, setReplayToken] = useState(0);
 
   useEffect(() => {
@@ -256,8 +253,6 @@ export function WorkViewPage({ demoMode = false }: Props) {
 
   if (!work) return null;
 
-  const tplMeta = getTemplateById(work.templateId);
-  const shareUrl = window.location.href;
   const isLightScene = work.templateId === "heartpopups";
   const discClass = isLightScene
     ? "border-[#e18aa6]/35 bg-white/65 text-[#9d2d52] hover:bg-white/90"
@@ -339,30 +334,8 @@ export function WorkViewPage({ demoMode = false }: Props) {
               )}
             </button>
           )}
-
-          {!demoMode && (
-            <button
-              type="button"
-              onClick={() => setPosterOpen(true)}
-              className={`flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition ${discClass}`}
-              aria-label="保存分享二维码"
-              title="保存分享二维码"
-            >
-              <QrCode size={16} />
-            </button>
-          )}
         </div>
       )}
-
-      <PosterModal
-        open={posterOpen}
-        onClose={() => setPosterOpen(false)}
-        shareUrl={shareUrl}
-        title={work.title}
-        recipient={work.config.recipient}
-        sender={work.config.sender}
-        templateName={tplMeta?.shortName || "星光礼物"}
-      />
     </div>
   );
 }
