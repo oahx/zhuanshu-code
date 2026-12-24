@@ -232,13 +232,15 @@ app.onError((err, c) => {
 
 function getStudioSecret(env: Env): string {
   const ext = env as Env & { STUDIO_SECRET?: string };
-  return (ext.STUDIO_SECRET || env.ADMIN_SECRET || "starlight-2026").trim();
+  return (ext.STUDIO_SECRET || env.ADMIN_SECRET || "").trim();
 }
 
 async function requireStudioKey(c: Context<{ Bindings: Env }>): Promise<boolean> {
+  const configured = getStudioSecret(c.env);
+  if (!configured) return false;
   const provided = (c.req.header("x-studio-key") || "").trim();
   if (!provided) return false;
-  return timingSafeEqualString(provided, getStudioSecret(c.env));
+  return timingSafeEqualString(provided, configured);
 }
 
 app.get("/api/health", (c) => {
@@ -255,12 +257,16 @@ app.post("/api/access/verify", async (c) => {
   if (!allowed) {
     return c.json({ valid: false, error: "尝试次数过多，请 5 分钟后再试" }, 429);
   }
+  const configured = getStudioSecret(c.env);
+  if (!configured) {
+    return c.json({ valid: false, error: "服务端尚未配置 STUDIO_SECRET 秘钥" }, 503);
+  }
   const body = await c.req.json<{ key?: string }>().catch(() => ({ key: "" }));
   const provided = String(body.key ?? "").trim();
   if (!provided) {
     return c.json({ valid: false, error: "请输入访问秘钥" }, 400);
   }
-  const ok = await timingSafeEqualString(provided, getStudioSecret(c.env));
+  const ok = await timingSafeEqualString(provided, configured);
   if (!ok) {
     return c.json({ valid: false, error: "秘钥不正确，请重新输入" }, 401);
   }
