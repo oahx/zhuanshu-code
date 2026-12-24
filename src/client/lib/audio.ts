@@ -99,23 +99,109 @@ const MELODIES: Record<Exclude<BgmPreset, "none">, ChordStep[]> = {
   ],
 };
 
+type WeixinJSBridgeGlobal = {
+  invoke?: (api: string, params: Record<string, unknown>, cb: () => void) => void;
+};
+
 export class BgmPlayer {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private delayNode: DelayNode | null = null;
   private timer: number | null = null;
   private htmlAudio: HTMLAudioElement | null = null;
+  private htmlAudioUrl = "";
   private playing = false;
+  private playSeq = 0;
   private noteIndex = 0;
   private preset: BgmPreset = "musicbox";
   private customUrl = "";
+  private onStateChange: ((playing: boolean) => void) | null = null;
+  private wxBridgeListener: (() => void) | null = null;
+
+  setOnStateChange(cb: ((playing: boolean) => void) | null) {
+    this.onStateChange = cb;
+  }
+
+  private emitState(next: boolean) {
+    this.onStateChange?.(next);
+  }
+
+  private teardownHtmlAudio() {
+    if (!this.htmlAudio) return;
+    try {
+      this.htmlAudio.pause();
+      this.htmlAudio.removeAttribute("src");
+      this.htmlAudio.load();
+      this.htmlAudio.remove();
+    } catch {
+      // ignore
+    }
+    this.htmlAudio = null;
+    this.htmlAudioUrl = "";
+  }
+
+  private ensureHtmlAudio(url: string): HTMLAudioElement {
+    if (this.htmlAudio && this.htmlAudioUrl === url) {
+      return this.htmlAudio;
+    }
+    this.teardownHtmlAudio();
+
+    const audio = document.createElement("audio");
+    audio.src = url;
+    audio.loop = true;
+    audio.preload = "auto";
+    audio.volume = 0.72;
+    audio.setAttribute("playsinline", "true");
+    audio.setAttribute("webkit-playsinline", "true");
+    audio.setAttribute("x5-playsinline", "true");
+    audio.style.display = "none";
+
+    // Attach to DOM for reliable iOS / WeChat WKWebView playback
+    if (document.body) {
+      document.body.appendChild(audio);
+    }
+
+    audio.addEventListener("pause", () => {
+      // Sync if paused externally (e.g. phone call / WeChat background)
+      if (this.playing && this.htmlAudio === audio && !audio.ended) {
+        this.playing = false;
+        this.emitState(false);
+      }
+    });
+
+    audio.addEventListener("play", () => {
+      if (this.htmlAudio === audio && !this.playing) {
+        this.playing = true;
+        this.emitState(true);
+      }
+    });
+
+    this.htmlAudio = audio;
+    this.htmlAudioUrl = url;
+    try {
+      audio.load();
+    } catch {
+      // ignore
+    }
+    return audio;
+  }
 
   configure(preset: BgmPreset, customUrl?: string) {
     const nextUrl = (customUrl || "").trim();
     const changed = this.preset !== preset || this.customUrl !== nextUrl;
+    const wasPlaying = this.playing;
+
     this.preset = preset;
     this.customUrl = nextUrl;
-    if (changed && this.playing) {
+
+    // Preload custom audio element immediately so first tap in WeChat plays synchronously
+    if (nextUrl && typeof document !== "undefined") {
+      this.ensureHtmlAudio(nextUrl);
+    } else if (!nextUrl) {
+      this.teardownHtmlAudio();
+    }
+
+    if (changed && wasPlaying) {
       this.stop();
       this.start();
     }
@@ -157,20 +243,101 @@ export class BgmPlayer {
     return ctx;
   }
 
+  private tryWeChatPlay(audio: HTMLAudioElement, seq: number) {
+    const runPlay = () => {
+      if (seq !== this.playSeq || !this.playing) return;
+      const p = audio.play();
+      if (p) {
+        p.then(() => {
+          if (seq === this.playSeq) {
+            this.playing = true;
+            this.emitState(true);
+          }
+        }).catch(() => {
+          if (seq === this.playSeq) {
+            this.playing = false;
+            this.emitState(false);
+          }
+        });
+      }
+    };
+
+    const bridge = (
+      window as unknown as { WeixinJSBridge?: WeixinJSBridgeGlobal }
+    ).WeixinJSBridge;
+    if (bridge?.invoke) {
+      try {
+        bridge.invoke("getNetworkType", {}, runPlay);
+        return;
+      } catch {
+        // fall through
+      }
+    }
+
+    if (this.wxBridgeListener) {
+      document.removeEventListener("WeixinJSBridgeReady", this.wxBridgeListener);
+    }
+    this.wxBridgeListener = () => {
+      if (this.wxBridgeListener) {
+        document.removeEventListener(
+          "WeixinJSBridgeReady",
+          this.wxBridgeListener
+        );
+        this.wxBridgeListener = null;
+      }
+      runPlay();
+    };
+    document.addEventListener("WeixinJSBridgeReady", this.wxBridgeListener, {
+      once: true,
+    });
+  }
+
   start() {
     if (this.playing) return;
+    const seq = ++this.playSeq;
+
     if (this.customUrl) {
-      this.htmlAudio = new Audio(this.customUrl);
-      this.htmlAudio.loop = true;
-      this.htmlAudio.volume = 0.62;
-      this.htmlAudio
-        .play()
-        .then(() => {
-          this.playing = true;
-        })
-        .catch(() => {
-          this.playing = false;
+      const audio = this.ensureHtmlAudio(this.customUrl);
+      if (
+        audio.error ||
+        audio.networkState === HTMLMediaElement.NETWORK_NO_SOURCE
+      ) {
+        try {
+          audio.load();
+        } catch {
+          // ignore
+        }
+      }
+      // Set playing synchronously so toggle() & UI stay immediately consistent
+      this.playing = true;
+      this.emitState(true);
+
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch((err: unknown) => {
+          if (seq !== this.playSeq) return;
+          const errName =
+            err && typeof err === "object" && "name" in err
+              ? String((err as { name?: unknown }).name)
+              : "";
+          // If format unsupported on iOS/WeChat (e.g. .ogg), gracefully fall back to built-in preset
+          if (errName === "NotSupportedError" && this.preset !== "none") {
+            this.playing = false;
+            this.customUrl = "";
+            this.teardownHtmlAudio();
+            this.start();
+            return;
+          }
+          // Inside WeChat, retry through WeixinJSBridgeReady if autoplay-blocked
+          const isWeChat = /MicroMessenger/i.test(navigator.userAgent || "");
+          if (isWeChat) {
+            this.tryWeChatPlay(audio, seq);
+          } else {
+            this.playing = false;
+            this.emitState(false);
+          }
         });
+      }
       return;
     }
 
@@ -182,6 +349,7 @@ export class BgmPlayer {
     }
 
     this.playing = true;
+    this.emitState(true);
     this.scheduleNext();
   }
 
@@ -265,16 +433,24 @@ export class BgmPlayer {
   }
 
   stop() {
+    this.playSeq += 1;
     this.playing = false;
     if (this.timer !== null) {
       window.clearTimeout(this.timer);
       this.timer = null;
     }
     if (this.htmlAudio) {
-      this.htmlAudio.pause();
-      this.htmlAudio.currentTime = 0;
-      this.htmlAudio = null;
+      // Keep the preloaded <audio> element intact so toggling back ON resumes reliably on iOS/WeChat!
+      try {
+        this.htmlAudio.pause();
+      } catch {
+        // ignore
+      }
     }
+    if (this.ctx && this.ctx.state === "running") {
+      void this.ctx.suspend();
+    }
+    this.emitState(false);
   }
 
   toggle(): boolean {
@@ -288,6 +464,12 @@ export class BgmPlayer {
 
   dispose() {
     this.stop();
+    if (this.wxBridgeListener) {
+      document.removeEventListener("WeixinJSBridgeReady", this.wxBridgeListener);
+      this.wxBridgeListener = null;
+    }
+    this.teardownHtmlAudio();
+    this.onStateChange = null;
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;

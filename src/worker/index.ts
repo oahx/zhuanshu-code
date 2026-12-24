@@ -36,9 +36,34 @@ const ALLOWED_AUDIO_TYPES = new Map<string, string>([
   ["audio/mp3", "mp3"],
   ["audio/mp4", "m4a"],
   ["audio/x-m4a", "m4a"],
+  ["audio/m4a", "m4a"],
+  ["audio/aac", "m4a"],
   ["audio/ogg", "ogg"],
   ["audio/wav", "wav"],
+  ["audio/x-wav", "wav"],
 ]);
+
+const CANONICAL_MIME_BY_EXT: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  ogg: "audio/ogg",
+  wav: "audio/wav",
+};
+
+function normalizeMediaContentType(rawType: string | undefined, key: string): string {
+  const lower = (rawType || "").toLowerCase().split(";")[0].trim();
+  if (lower === "audio/mp3") return "audio/mpeg";
+  if (lower === "audio/x-m4a" || lower === "audio/m4a") return "audio/mp4";
+  if (lower === "audio/x-wav") return "audio/wav";
+  if (lower && lower !== "application/octet-stream") return lower;
+  const ext = key.split(".").pop()?.toLowerCase() || "";
+  return CANONICAL_MIME_BY_EXT[ext] || "application/octet-stream";
+}
 
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
@@ -495,10 +520,11 @@ app.post("/api/upload", async (c) => {
   const ext = imageExt || audioExt!;
   const folder = isImage ? "img" : "aud";
   const key = `${folder}/${generateShortId(14)}.${ext}`;
+  const canonicalContentType = normalizeMediaContentType(file.type, key);
 
   await c.env.CACHE.put(`media:${key}`, await file.arrayBuffer(), {
     metadata: {
-      contentType: file.type,
+      contentType: canonicalContentType,
     },
   });
 
@@ -510,7 +536,7 @@ app.post("/api/upload", async (c) => {
   });
 });
 
-app.get("/media/*", async (c) => {
+async function handleMediaRequest(c: Context<{ Bindings: Env }>, isHead: boolean) {
   const key = c.req.path.replace(/^\/media\//, "");
   if (!key || key.includes("..")) {
     return c.text("Not Found", 404);
@@ -518,20 +544,70 @@ app.get("/media/*", async (c) => {
 
   const { value, metadata } = await c.env.CACHE.getWithMetadata<{
     contentType?: string;
-  }>(`media:${key}`, "stream");
+  }>(`media:${key}`, "arrayBuffer");
 
   if (!value) {
     return c.text("Not Found", 404);
   }
 
-  const headers = new Headers();
-  headers.set(
-    "content-type",
-    metadata?.contentType || "application/octet-stream"
-  );
-  headers.set("cache-control", "public, max-age=31536000, immutable");
+  const total = value.byteLength;
+  const contentType = normalizeMediaContentType(metadata?.contentType, key);
+  const rangeHeader = c.req.header("range");
 
-  return new Response(value, { headers });
-});
+  const baseHeaders = new Headers();
+  baseHeaders.set("content-type", contentType);
+  baseHeaders.set("accept-ranges", "bytes");
+  baseHeaders.set("cache-control", "public, max-age=31536000, immutable");
+  baseHeaders.set("cross-origin-resource-policy", "cross-origin");
+
+  // Full HTTP Range support (206 Partial Content) — required by iOS Safari & WeChat WKWebView <audio>
+  if (rangeHeader && rangeHeader.startsWith("bytes=")) {
+    const firstRange = rangeHeader.replace(/^bytes=/i, "").split(",")[0]?.trim() || "";
+    const match = /^(\d*)-(\d*)$/.exec(firstRange);
+    if (!match) {
+      baseHeaders.set("content-range", `bytes */${total}`);
+      return new Response(null, { status: 416, headers: baseHeaders });
+    }
+
+    let start: number;
+    let end: number;
+    if (match[1] === "" && match[2] !== "") {
+      const suffix = parseInt(match[2], 10);
+      start = Math.max(0, total - suffix);
+      end = total - 1;
+    } else {
+      start = match[1] ? parseInt(match[1], 10) : 0;
+      end = match[2] ? Math.min(total - 1, parseInt(match[2], 10)) : total - 1;
+    }
+
+    if (
+      Number.isNaN(start) ||
+      Number.isNaN(end) ||
+      start < 0 ||
+      start >= total ||
+      start > end
+    ) {
+      baseHeaders.set("content-range", `bytes */${total}`);
+      return new Response(null, { status: 416, headers: baseHeaders });
+    }
+
+    const chunk = value.slice(start, end + 1);
+    baseHeaders.set("content-range", `bytes ${start}-${end}/${total}`);
+    baseHeaders.set("content-length", String(chunk.byteLength));
+    return new Response(isHead ? null : chunk, {
+      status: 206,
+      headers: baseHeaders,
+    });
+  }
+
+  baseHeaders.set("content-length", String(total));
+  return new Response(isHead ? null : value, {
+    status: 200,
+    headers: baseHeaders,
+  });
+}
+
+app.get("/media/*", (c) => handleMediaRequest(c, false));
+app.on("HEAD", "/media/*", (c) => handleMediaRequest(c, true));
 
 export default app;

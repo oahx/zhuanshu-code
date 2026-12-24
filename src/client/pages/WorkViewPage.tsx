@@ -122,6 +122,7 @@ export function WorkViewPage({ demoMode = false }: Props) {
 
   useEffect(() => {
     const player = new BgmPlayer();
+    player.setOnStateChange((playing) => setMusicOn(playing));
     playerRef.current = player;
     return () => {
       player.dispose();
@@ -141,7 +142,6 @@ export function WorkViewPage({ demoMode = false }: Props) {
     if (!playerRef.current || !work) return;
     if (work.config.bgmPreset !== "none" || work.config.customAudioUrl) {
       playerRef.current.start();
-      setMusicOn(true);
     }
   }, [work]);
 
